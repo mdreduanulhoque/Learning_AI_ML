@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Face Anonymizer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #F8FAFC;
+      color: #0F172A;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    /* CSS fallback for fullscreen when iframe restricts native Fullscreen API */
+    .is-pseudo-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      z-index: 9999 !important;
+      border-radius: 0 !important;
+      border: none !important;
+      margin: 0 !important;
+    }
+
+    /* Clean light-theme range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #E2E8F0;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #0F172A;
+      cursor: pointer;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #0F172A;
+      cursor: pointer;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen overflow-hidden bg-[#F8FAFC] p-2 sm:p-3 flex items-center justify-center select-none">
+
+  <!-- Main Camera Stage -->
+  <main
+    id="stage"
+    class="relative w-full h-full bg-white border border-[#E2E8F0] rounded-2xl shadow-sm overflow-hidden flex items-center justify-center"
+  >
+    <!-- Hidden video source -->
+    <video id="webcam" playsinline muted autoplay class="hidden"></video>
+
+    <!-- Live processed output canvas -->
+    <canvas id="outputCanvas" class="w-full h-full object-contain block"></canvas>
+
+    <!-- Top-Left Live Face Counter Pill -->
+    <div
+      id="faceBadge"
+      class="absolute top-3 left-3 sm:top-4 sm:left-4 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/90 backdrop-blur-md border border-[#E2E8F0] shadow-sm text-xs sm:text-sm font-medium text-[#0F172A]"
+    >
+      <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-300 transition-colors"></span>
+      <span id="faceCountText">Faces: 0</span>
+    </div>
+
+    <!-- Minimal Loading Spinner Overlay -->
+    <div
+      id="loadingOverlay"
+      class="absolute inset-0 z-30 flex items-center justify-center bg-white/90 backdrop-blur-sm"
+    >
+      <div
+        class="w-8 h-8 rounded-full border-2 border-slate-200 border-t-[#0F172A] animate-spin"
+        aria-label="Loading"
+      ></div>
+    </div>
+
+    <!-- Minimal Permission / Stopped Overlay -->
+    <div
+      id="permissionOverlay"
+      class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-white/95"
+    >
+      <button
+        id="allowCameraBtn"
+        type="button"
+        class="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-[#0F172A] text-white text-sm font-medium shadow-md hover:bg-slate-800 active:scale-95 transition"
+      >
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+          <circle cx="12" cy="13" r="3" />
+        </svg>
+        <span id="allowCameraLabel">Enable Camera</span>
+      </button>
+    </div>
+
+    <!-- Optional Settings Popover (Hidden by default) -->
+    <div
+      id="settingsPopover"
+      class="hidden absolute bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-xs bg-white/95 backdrop-blur-md border border-[#E2E8F0] rounded-2xl shadow-xl p-4 space-y-4 text-sm text-[#0F172A]"
+      role="dialog"
+      aria-label="Settings"
+    >
+      <!-- Style -->
+      <div class="space-y-1.5">
+        <span class="font-medium text-xs text-slate-600">Style</span>
+        <div class="grid grid-cols-3 rounded-xl bg-[#F8FAFC] p-0.5 border border-[#E2E8F0]">
+          <button
+            id="styleGaussianBtn"
+            type="button"
+            class="px-2 py-1 rounded-lg text-xs font-medium bg-white text-[#0F172A] shadow-sm transition"
+          >
+            Blur
+          </button>
+          <button
+            id="stylePixelateBtn"
+            type="button"
+            class="px-2 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-[#0F172A] transition"
+          >
+            Pixelate
+          </button>
+          <button
+            id="styleMaskBtn"
+            type="button"
+            class="px-2 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-[#0F172A] transition"
+          >
+            Solid Mask
+          </button>
+        </div>
+      </div>
+
+      <!-- Blur Strength -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <label for="blurStrengthInput" class="font-medium text-slate-600">Blur Strength</label>
+          <span id="blurStrengthVal" class="font-medium tabular-nums text-[#0F172A]">70%</span>
+        </div>
+        <input id="blurStrengthInput" type="range" min="15" max="100" step="5" value="70" class="w-full" />
+      </div>
+
+      <!-- Face Padding -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <label for="paddingInput" class="font-medium text-slate-600">Face Padding</label>
+          <span id="paddingVal" class="font-medium tabular-nums text-[#0F172A]">22%</span>
+        </div>
+        <input id="paddingInput" type="range" min="0" max="60" step="2" value="22" class="w-full" />
+      </div>
+
+      <!-- Detection Confidence -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <label for="confidenceInput" class="font-medium text-slate-600">Confidence</label>
+          <span id="confidenceVal" class="font-medium tabular-nums text-[#0F172A]">0.50</span>
+        </div>
+        <input id="confidenceInput" type="range" min="0.1" max="0.9" step="0.05" value="0.5" class="w-full" />
+      </div>
+
+      <!-- Mirror Toggle -->
+      <div class="flex items-center justify-between">
+        <span class="font-medium text-xs text-slate-600">Mirror</span>
+        <button
+          id="mirrorToggleBtn"
+          type="button"
+          role="switch"
+          aria-checked="true"
+          class="relative inline-flex h-6 w-11 items-center rounded-full bg-[#0F172A] transition-colors"
+        >
+          <span
+            id="mirrorToggleKnob"
+            class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform translate-x-6"
+          ></span>
+        </button>
+      </div>
+
+      <!-- Show Face Count Toggle -->
+      <div class="flex items-center justify-between">
+        <span class="font-medium text-xs text-slate-600">Show Face Count</span>
+        <button
+          id="showCountToggleBtn"
+          type="button"
+          role="switch"
+          aria-checked="true"
+          class="relative inline-flex h-6 w-11 items-center rounded-full bg-[#0F172A] transition-colors"
+        >
+          <span
+            id="showCountToggleKnob"
+            class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform translate-x-6"
+          ></span>
+        </button>
+      </div>
+
+      <!-- Reset Button -->
+      <div class="pt-1 border-t border-[#E2E8F0]">
+        <button
+          id="resetSettingsBtn"
+          type="button"
+          class="w-full py-2 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 border border-[#E2E8F0] text-xs font-medium text-[#0F172A] active:scale-[0.99] transition"
+        >
+          Reset
+        </button>
+      </div>
+    </div>
+
+    <!-- Floating Light Control Bar -->
+    <nav
+      aria-label="Camera Controls"
+      class="absolute bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-2xl bg-white/90 backdrop-blur-md border border-[#E2E8F0] shadow-lg max-w-[calc(100%-1.5rem)]"
+    >
+      <!-- Stop / Start Camera -->
+      <button
+        id="stopStartBtn"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium text-red-600 hover:bg-red-50 active:scale-95 transition whitespace-nowrap"
+      >
+        <svg id="stopIcon" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="6" width="12" height="12" rx="2" />
+        </svg>
+        <svg id="startIcon" class="hidden w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="7,5 19,12 7,19" />
+        </svg>
+        <span id="stopStartLabel">Stop</span>
+      </button>
+
+      <!-- Switch Camera -->
+      <button
+        id="switchCameraBtn"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium text-[#0F172A] hover:bg-slate-100 active:scale-95 transition whitespace-nowrap"
+      >
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" />
+          <path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5" />
+          <circle cx="12" cy="12" r="3" />
+          <path d="m18 22-3-3 3-3" />
+          <path d="m6 2 3 3-3 3" />
+        </svg>
+        <span>Switch</span>
+      </button>
+
+      <!-- Rotate -->
+      <button
+        id="rotateBtn"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium text-[#0F172A] hover:bg-slate-100 active:scale-95 transition whitespace-nowrap"
+      >
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </svg>
+        <span id="rotateLabel">Rotate</span>
+      </button>
+
+      <!-- Fullscreen -->
+      <button
+        id="fullscreenBtn"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium text-[#0F172A] hover:bg-slate-100 active:scale-95 transition whitespace-nowrap"
+      >
+        <svg id="fsEnterIcon" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+          <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+          <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+          <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+        </svg>
+        <svg id="fsExitIcon" class="hidden w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+          <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+          <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+          <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+        </svg>
+        <span id="fullscreenLabel">Fullscreen</span>
+      </button>
+
+      <!-- Settings -->
+      <button
+        id="settingsBtn"
+        type="button"
+        aria-expanded="false"
+        aria-controls="settingsPopover"
+        class="inline-flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium text-[#0F172A] hover:bg-slate-100 active:scale-95 transition whitespace-nowrap"
+      >
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        <span class="hidden sm:inline">Settings</span>
+      </button>
+    </nav>
+  </main>
+
+  <script type="module">
+    import { FaceDetector, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm';
+
+    // MediaPipe WASM and short-range BlazeFace model endpoints
+    const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+    const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+
+    // Default anonymizer configuration
+    const DEFAULTS = {
+      blurStyle: 'gaussian',
+      blurStrength: 70,
+      paddingPercent: 22,
+      minConfidence: 0.5,
+      mirror: true,
+      showFaceCount: true,
+    };
+
+    // Runtime state
+    const state = {
+      ...DEFAULTS,
+      facingMode: 'user',
+      videoDevices: [],
+      currentDeviceIndex: 0,
+      rotation: 0, // 0, 90, 180, 270
+      isPseudoFullscreen: false,
+      lastTimestampMs: 0,
+      rafId: null,
+      stream: null,
+      detector: null,
+      isRunning: false,
+      isUpdatingOptions: false,
+      supportsCtxFilter: false,
+    };
+
+    // Core DOM elements
+    const stage = document.getElementById('stage');
+    const video = document.getElementById('webcam');
+    const outputCanvas = document.getElementById('outputCanvas');
+    const outputCtx = outputCanvas.getContext('2d', { willReadFrequently: false });
+
+    // Offscreen canvases for oriented frame processing and pixelation/fallback blur
+    const frameCanvas = document.createElement('canvas');
+    const frameCtx = frameCanvas.getContext('2d', { willReadFrequently: false });
+    const pixelCanvas = document.createElement('canvas');
+    const pixelCtx = pixelCanvas.getContext('2d', { willReadFrequently: false });
+
+    // Status & overlay elements
+    const faceBadge = document.getElementById('faceBadge');
+    const statusDot = document.getElementById('statusDot');
+    const faceCountText = document.getElementById('faceCountText');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const permissionOverlay = document.getElementById('permissionOverlay');
+    const allowCameraBtn = document.getElementById('allowCameraBtn');
+    const allowCameraLabel = document.getElementById('allowCameraLabel');
+
+    // Control bar buttons
+    const stopStartBtn = document.getElementById('stopStartBtn');
+    const stopIcon = document.getElementById('stopIcon');
+    const startIcon = document.getElementById('startIcon');
+    const stopStartLabel = document.getElementById('stopStartLabel');
+    const switchCameraBtn = document.getElementById('switchCameraBtn');
+    const rotateBtn = document.getElementById('rotateBtn');
+    const rotateLabel = document.getElementById('rotateLabel');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const fsEnterIcon = document.getElementById('fsEnterIcon');
+    const fsExitIcon = document.getElementById('fsExitIcon');
+    const fullscreenLabel = document.getElementById('fullscreenLabel');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsPopover = document.getElementById('settingsPopover');
+
+    // Settings controls
+    const styleGaussianBtn = document.getElementById('styleGaussianBtn');
+    const stylePixelateBtn = document.getElementById('stylePixelateBtn');
+    const styleMaskBtn = document.getElementById('styleMaskBtn');
+    const blurStrengthInput = document.getElementById('blurStrengthInput');
+    const blurStrengthVal = document.getElementById('blurStrengthVal');
+    const paddingInput = document.getElementById('paddingInput');
+    const paddingVal = document.getElementById('paddingVal');
+    const confidenceInput = document.getElementById('confidenceInput');
+    const confidenceVal = document.getElementById('confidenceVal');
+    const mirrorToggleBtn = document.getElementById('mirrorToggleBtn');
+    const mirrorToggleKnob = document.getElementById('mirrorToggleKnob');
+    const showCountToggleBtn = document.getElementById('showCountToggleBtn');
+    const showCountToggleKnob = document.getElementById('showCountToggleKnob');
+    const resetSettingsBtn = document.getElementById('resetSettingsBtn');
+
+    /**
+     * Detect whether the browser supports Canvas 2D CSS filter blurring.
+     */
+    function detectCanvasFilterSupport() {
+      try {
+        const testCanvas = document.createElement('canvas');
+        const testCtx = testCanvas.getContext('2d');
+        if (!testCtx || typeof testCtx.filter === 'undefined') return false;
+        testCtx.filter = 'blur(2px)';
+        return testCtx.filter === 'blur(2px)';
+      } catch {
+        return false;
+      }
+    }
+
+    /**
+     * Synchronize the Stop/Start button and status dot with current camera state.
+     */
+    function updateRunStateUI() {
+      if (state.isRunning) {
+        stopIcon.classList.remove('hidden');
+        startIcon.classList.add('hidden');
+        stopStartLabel.textContent = 'Stop';
+        stopStartBtn.classList.remove('text-emerald-700', 'hover:bg-emerald-50');
+        stopStartBtn.classList.add('text-red-600', 'hover:bg-red-50');
+        statusDot.classList.remove('bg-slate-300');
+        statusDot.classList.add('bg-emerald-500');
+      } else {
+        stopIcon.classList.add('hidden');
+        startIcon.classList.remove('hidden');
+        stopStartLabel.textContent = 'Start';
+        stopStartBtn.classList.remove('text-red-600', 'hover:bg-red-50');
+        stopStartBtn.classList.add('text-emerald-700', 'hover:bg-emerald-50');
+        statusDot.classList.remove('bg-emerald-500');
+        statusDot.classList.add('bg-slate-300');
+        faceCountText.textContent = 'Faces: 0';
+      }
+    }
+
+    /**
+     * Synchronize all settings controls and visible indicators with state.
+     */
+    function syncSettingsUI() {
+      const activeClasses = ['bg-white', 'text-[#0F172A]', 'shadow-sm'];
+      const inactiveClasses = ['text-slate-500', 'hover:text-[#0F172A]'];
+
+      const styleButtons = [
+        [styleGaussianBtn, 'gaussian'],
+        [stylePixelateBtn, 'pixelate'],
+        [styleMaskBtn, 'mask'],
+      ];
+
+      for (const [btn, key] of styleButtons) {
+        if (state.blurStyle === key) {
+          btn.classList.add(...activeClasses);
+          btn.classList.remove(...inactiveClasses);
+        } else {
+          btn.classList.remove(...activeClasses);
+          btn.classList.add(...inactiveClasses);
+        }
+      }
+
+      blurStrengthInput.value = String(state.blurStrength);
+      blurStrengthVal.textContent = `${state.blurStrength}%`;
+
+      paddingInput.value = String(state.paddingPercent);
+      paddingVal.textContent = `${state.paddingPercent}%`;
+
+      confidenceInput.value = String(state.minConfidence);
+      confidenceVal.textContent = state.minConfidence.toFixed(2);
+
+      // Mirror switch
+      mirrorToggleBtn.setAttribute('aria-checked', String(state.mirror));
+      mirrorToggleBtn.classList.toggle('bg-[#0F172A]', state.mirror);
+      mirrorToggleBtn.classList.toggle('bg-slate-200', !state.mirror);
+      mirrorToggleKnob.classList.toggle('translate-x-6', state.mirror);
+      mirrorToggleKnob.classList.toggle('translate-x-1', !state.mirror);
+
+      // Show Face Count switch
+      showCountToggleBtn.setAttribute('aria-checked', String(state.showFaceCount));
+      showCountToggleBtn.classList.toggle('bg-[#0F172A]', state.showFaceCount);
+      showCountToggleBtn.classList.toggle('bg-slate-200', !state.showFaceCount);
+      showCountToggleKnob.classList.toggle('translate-x-6', state.showFaceCount);
+      showCountToggleKnob.classList.toggle('translate-x-1', !state.showFaceCount);
+      faceBadge.classList.toggle('hidden', !state.showFaceCount);
+
+      // Rotation label
+      rotateLabel.textContent = state.rotation === 0 ? 'Rotate' : `${state.rotation}°`;
+    }
+
+    /**
+     * Initialize MediaPipe FaceDetector once using BlazeFace short-range model.
+     */
+    async function initDetector() {
+      if (state.detector) return state.detector;
+      const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+      try {
+        state.detector = await FaceDetector.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: MODEL_URL,
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          minDetectionConfidence: state.minConfidence,
+        });
+      } catch {
+        // Automatic fallback to CPU delegate if WebGL/GPU fails
+        state.detector = await FaceDetector.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: MODEL_URL,
+            delegate: 'CPU',
+          },
+          runningMode: 'VIDEO',
+          minDetectionConfidence: state.minConfidence,
+        });
+      }
+      return state.detector;
+    }
+
+    /**
+     * Refresh the list of available video input devices.
+     */
+    async function refreshVideoDevices() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        state.videoDevices = devices.filter((d) => d.kind === 'videoinput');
+        const activeTrack = state.stream?.getVideoTracks()?.[0];
+        const activeId = activeTrack?.getSettings()?.deviceId;
+        if (activeId) {
+          const idx = state.videoDevices.findIndex((d) => d.deviceId === activeId);
+          if (idx !== -1) state.currentDeviceIndex = idx;
+        }
+      } catch {
+        // Ignore enumeration errors
+      }
+    }
+
+    /**
+     * Stop the active webcam stream and clear the canvas cleanly.
+     */
+    function stopCamera(showOverlay = true) {
+      if (state.rafId !== null) {
+        cancelAnimationFrame(state.rafId);
+        state.rafId = null;
+      }
+
+      if (state.stream) {
+        for (const track of state.stream.getTracks()) {
+          track.stop();
+        }
+        state.stream = null;
+      }
+
+      video.srcObject = null;
+      state.isRunning = false;
+
+      if (outputCanvas.width > 0 && outputCanvas.height > 0) {
+        outputCtx.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+      }
+
+      updateRunStateUI();
+
+      if (showOverlay) {
+        allowCameraLabel.textContent = 'Start Camera';
+        permissionOverlay.classList.remove('hidden');
+      }
+    }
+
+    /**
+     * Request camera permission and start streaming.
+     */
+    async function startCamera(deviceId = null) {
+      stopCamera(false);
+      permissionOverlay.classList.add('hidden');
+      loadingOverlay.classList.remove('hidden');
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Camera API unavailable');
+        }
+
+        await initDetector();
+
+        const videoConstraints = deviceId
+          ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : { facingMode: { ideal: state.facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } };
+
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        } catch {
+          // Fallback to default video constraint if exact device/facingMode fails
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+
+        state.stream = stream;
+        video.srcObject = stream;
+
+        await new Promise((resolve, reject) => {
+          const onLoaded = () => {
+            cleanup();
+            resolve();
+          };
+          const onError = () => {
+            cleanup();
+            reject(new Error('Video playback failed'));
+          };
+          const cleanup = () => {
+            video.removeEventListener('loadedmetadata', onLoaded);
+            video.removeEventListener('error', onError);
+          };
+          if (video.readyState >= 1) {
+            resolve();
+          } else {
+            video.addEventListener('loadedmetadata', onLoaded);
+            video.addEventListener('error', onError);
+          }
+        });
+
+        await video.play();
+        await refreshVideoDevices();
+
+        state.isRunning = true;
+        loadingOverlay.classList.add('hidden');
+        permissionOverlay.classList.add('hidden');
+        updateRunStateUI();
+        renderLoop();
+      } catch {
+        loadingOverlay.classList.add('hidden');
+        allowCameraLabel.textContent = 'Enable Camera';
+        permissionOverlay.classList.remove('hidden');
+        state.isRunning = false;
+        updateRunStateUI();
+      }
+    }
+
+    /**
+     * Draw the current video frame onto the offscreen canvas with rotation and mirror applied.
+     */
+    function drawOrientedFrame() {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return false;
+
+      const isQuarterTurn = state.rotation === 90 || state.rotation === 270;
+      const targetW = isQuarterTurn ? vh : vw;
+      const targetH = isQuarterTurn ? vw : vh;
+
+      if (frameCanvas.width !== targetW || frameCanvas.height !== targetH) {
+        frameCanvas.width = targetW;
+        frameCanvas.height = targetH;
+      }
+      if (outputCanvas.width !== targetW || outputCanvas.height !== targetH) {
+        outputCanvas.width = targetW;
+        outputCanvas.height = targetH;
+      }
+
+      frameCtx.save();
+      frameCtx.setTransform(1, 0, 0, 1, 0, 0);
+      frameCtx.translate(targetW / 2, targetH / 2);
+      if (state.mirror) {
+        frameCtx.scale(-1, 1);
+      }
+      frameCtx.rotate((state.rotation * Math.PI) / 180);
+      frameCtx.drawImage(video, -vw / 2, -vh / 2, vw, vh);
+      frameCtx.restore();
+
+      return true;
+    }
+
+    /**
+     * Apply selected anonymization style (Gaussian blur, pixelate, or solid mask) to a detected face box.
+     */
+    function anonymizeFace(bbox) {
+      const cw = outputCanvas.width;
+      const ch = outputCanvas.height;
+
+      const padFactorX = (state.paddingPercent / 100) * 0.92;
+      const padFactorY = (state.paddingPercent / 100) * 1.15;
+
+      const padX = Math.round(bbox.width * padFactorX);
+      const padY = Math.round(bbox.height * padFactorY);
+
+      const x1 = Math.max(0, Math.floor(bbox.originX - padX));
+      const y1 = Math.max(0, Math.floor(bbox.originY - padY));
+      const x2 = Math.min(cw, Math.ceil(bbox.originX + bbox.width + padX));
+      const y2 = Math.min(ch, Math.ceil(bbox.originY + bbox.height + padY));
+
+      const w = x2 - x1;
+      const h = y2 - y1;
+      if (w < 4 || h < 4) return;
+
+      if (state.blurStyle === 'mask') {
+        const radius = Math.min(20, Math.round(Math.min(w, h) * 0.16));
+        outputCtx.save();
+        outputCtx.fillStyle = '#0F172A';
+        outputCtx.beginPath();
+        if (typeof outputCtx.roundRect === 'function') {
+          outputCtx.roundRect(x1, y1, w, h, radius);
+        } else {
+          outputCtx.rect(x1, y1, w, h);
+        }
+        outputCtx.fill();
+        outputCtx.restore();
+        return;
+      }
+
+      const strengthRatio = state.blurStrength / 100;
+
+      if (state.blurStyle === 'pixelate') {
+        const blockSize = Math.max(4, Math.round(Math.min(w, h) * 0.18 * strengthRatio));
+        const pw = Math.max(2, Math.round(w / blockSize));
+        const ph = Math.max(2, Math.round(h / blockSize));
+
+        if (pixelCanvas.width !== pw || pixelCanvas.height !== ph) {
+          pixelCanvas.width = pw;
+          pixelCanvas.height = ph;
+        }
+
+        pixelCtx.imageSmoothingEnabled = true;
+        pixelCtx.drawImage(frameCanvas, x1, y1, w, h, 0, 0, pw, ph);
+
+        outputCtx.save();
+        outputCtx.imageSmoothingEnabled = false;
+        outputCtx.drawImage(pixelCanvas, 0, 0, pw, ph, x1, y1, w, h);
+        outputCtx.restore();
+        return;
+      }
+
+      // Gaussian Blur (default)
+      if (state.supportsCtxFilter) {
+        const blurPx = Math.max(4, Math.round(Math.min(w, h) * 0.22 * strengthRatio));
+        const margin = Math.min(48, Math.ceil(blurPx * 2));
+
+        const sx = Math.max(0, x1 - margin);
+        const sy = Math.max(0, y1 - margin);
+        const sx2 = Math.min(cw, x2 + margin);
+        const sy2 = Math.min(ch, y2 + margin);
+        const sw = sx2 - sx;
+        const sh = sy2 - sy;
+
+        const radius = Math.min(18, Math.round(Math.min(w, h) * 0.14));
+
+        outputCtx.save();
+        outputCtx.beginPath();
+        if (typeof outputCtx.roundRect === 'function') {
+          outputCtx.roundRect(x1, y1, w, h, radius);
+        } else {
+          outputCtx.rect(x1, y1, w, h);
+        }
+        outputCtx.clip();
+        outputCtx.filter = `blur(${blurPx}px)`;
+        outputCtx.drawImage(frameCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+        outputCtx.restore();
+      } else {
+        // Smooth downscale-upscale fallback for browsers without Canvas 2D filter
+        const scale = Math.max(0.03, 0.18 * (1.15 - strengthRatio));
+        const sw = Math.max(3, Math.round(w * scale));
+        const sh = Math.max(3, Math.round(h * scale));
+
+        if (pixelCanvas.width !== sw || pixelCanvas.height !== sh) {
+          pixelCanvas.width = sw;
+          pixelCanvas.height = sh;
+        }
+
+        pixelCtx.imageSmoothingEnabled = true;
+        pixelCtx.drawImage(frameCanvas, x1, y1, w, h, 0, 0, sw, sh);
+
+        outputCtx.save();
+        outputCtx.imageSmoothingEnabled = true;
+        outputCtx.drawImage(pixelCanvas, 0, 0, sw, sh, x1, y1, w, h);
+        outputCtx.restore();
+      }
+    }
+
+    /**
+     * Main real-time detection and anonymization loop.
+     */
+    function renderLoop() {
+      if (!state.isRunning) return;
+
+      if (video.readyState >= 2 && drawOrientedFrame()) {
+        // Copy base oriented frame to display canvas
+        outputCtx.drawImage(frameCanvas, 0, 0);
+
+        if (state.detector && !state.isUpdatingOptions) {
+          const nowMs = Math.max(state.lastTimestampMs + 1, Math.floor(performance.now()));
+          state.lastTimestampMs = nowMs;
+
+          try {
+            const result = state.detector.detectForVideo(frameCanvas, nowMs);
+            const detections = result?.detections || [];
+
+            for (const detection of detections) {
+              if (detection.boundingBox) {
+                anonymizeFace(detection.boundingBox);
+              }
+            }
+
+            faceCountText.textContent = `Faces: ${detections.length}`;
+          } catch {
+            // Skip frame silently if detector is mid-transition
+          }
+        }
+      }
+
+      state.rafId = requestAnimationFrame(renderLoop);
+    }
+
+    /**
+     * Switch between available cameras or toggle front/back facing mode.
+     */
+    async function switchCamera() {
+      if (state.videoDevices.length > 1) {
+        state.currentDeviceIndex = (state.currentDeviceIndex + 1) % state.videoDevices.length;
+        const nextDevice = state.videoDevices[state.currentDeviceIndex];
+        const label = (nextDevice.label || '').toLowerCase();
+        if (label.includes('back') || label.includes('rear') || label.includes('environment')) {
+          state.mirror = false;
+        } else if (label.includes('front') || label.includes('user')) {
+          state.mirror = true;
+        }
+        syncSettingsUI();
+        await startCamera(nextDevice.deviceId);
+      } else {
+        state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+        state.mirror = state.facingMode === 'user';
+        syncSettingsUI();
+        await startCamera(null);
+      }
+    }
+
+    /**
+     * Update fullscreen button icons and label.
+     */
+    function syncFullscreenUI() {
+      const isNativeFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      const isFs = isNativeFs || state.isPseudoFullscreen;
+      fsEnterIcon.classList.toggle('hidden', isFs);
+      fsExitIcon.classList.toggle('hidden', !isFs);
+      fullscreenLabel.textContent = isFs ? 'Exit' : 'Fullscreen';
+    }
+
+    /**
+     * Toggle native Fullscreen API with automatic CSS pseudo-fullscreen fallback.
+     */
+    async function toggleFullscreen() {
+      const isNativeFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+      if (isNativeFs) {
+        try {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+          }
+        } catch {
+          // Ignore exit errors
+        }
+        syncFullscreenUI();
+        return;
+      }
+
+      if (state.isPseudoFullscreen) {
+        state.isPseudoFullscreen = false;
+        stage.classList.remove('is-pseudo-fullscreen');
+        syncFullscreenUI();
+        return;
+      }
+
+      try {
+        if (stage.requestFullscreen) {
+          await stage.requestFullscreen();
+        } else if (stage.webkitRequestFullscreen) {
+          stage.webkitRequestFullscreen();
+        } else {
+          throw new Error('Fullscreen API unavailable');
+        }
+      } catch {
+        // Fallback when running inside an iframe that blocks native fullscreen
+        state.isPseudoFullscreen = true;
+        stage.classList.add('is-pseudo-fullscreen');
+      }
+      syncFullscreenUI();
+    }
+
+    /**
+     * Update MediaPipe detection confidence threshold safely.
+     */
+    async function updateDetectorConfidence(value) {
+      if (!state.detector) return;
+      state.isUpdatingOptions = true;
+      try {
+        await state.detector.setOptions({ minDetectionConfidence: value });
+      } catch {
+        // Ignore transient option update failures
+      } finally {
+        state.isUpdatingOptions = false;
+      }
+    }
+
+    /**
+     * Toggle settings popover visibility.
+     */
+    function setSettingsOpen(isOpen) {
+      settingsPopover.classList.toggle('hidden', !isOpen);
+      settingsBtn.setAttribute('aria-expanded', String(isOpen));
+      settingsBtn.classList.toggle('bg-slate-100', isOpen);
+    }
+
+    // Event bindings
+    allowCameraBtn.addEventListener('click', () => {
+      startCamera(null);
+    });
+
+    stopStartBtn.addEventListener('click', () => {
+      if (state.isRunning) {
+        stopCamera(true);
+      } else {
+        const activeDevice = state.videoDevices[state.currentDeviceIndex];
+        startCamera(activeDevice ? activeDevice.deviceId : null);
+      }
+    });
+
+    switchCameraBtn.addEventListener('click', () => {
+      switchCamera();
+    });
+
+    rotateBtn.addEventListener('click', () => {
+      state.rotation = (state.rotation + 90) % 360;
+      syncSettingsUI();
+    });
+
+    fullscreenBtn.addEventListener('click', () => {
+      toggleFullscreen();
+    });
+
+    settingsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = settingsPopover.classList.contains('hidden');
+      setSettingsOpen(isHidden);
+    });
+
+    // Close settings popover on outside click
+    document.addEventListener('click', (e) => {
+      if (
+        !settingsPopover.classList.contains('hidden') &&
+        !settingsPopover.contains(e.target) &&
+        !settingsBtn.contains(e.target)
+      ) {
+        setSettingsOpen(false);
+      }
+    });
+
+    // Handle Escape key for settings popover and pseudo-fullscreen
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!settingsPopover.classList.contains('hidden')) {
+          setSettingsOpen(false);
+        } else if (state.isPseudoFullscreen) {
+          state.isPseudoFullscreen = false;
+          stage.classList.remove('is-pseudo-fullscreen');
+          syncFullscreenUI();
+        }
+      }
+    });
+
+    document.addEventListener('fullscreenchange', syncFullscreenUI);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+
+    // Style segmented control
+    styleGaussianBtn.addEventListener('click', () => {
+      state.blurStyle = 'gaussian';
+      syncSettingsUI();
+    });
+
+    stylePixelateBtn.addEventListener('click', () => {
+      state.blurStyle = 'pixelate';
+      syncSettingsUI();
+    });
+
+    styleMaskBtn.addEventListener('click', () => {
+      state.blurStyle = 'mask';
+      syncSettingsUI();
+    });
+
+    // Sliders
+    blurStrengthInput.addEventListener('input', (e) => {
+      state.blurStrength = Number(e.target.value);
+      blurStrengthVal.textContent = `${state.blurStrength}%`;
+    });
+
+    paddingInput.addEventListener('input', (e) => {
+      state.paddingPercent = Number(e.target.value);
+      paddingVal.textContent = `${state.paddingPercent}%`;
+    });
+
+    confidenceInput.addEventListener('input', (e) => {
+      state.minConfidence = Number(e.target.value);
+      confidenceVal.textContent = state.minConfidence.toFixed(2);
+      updateDetectorConfidence(state.minConfidence);
+    });
+
+    // Switches
+    mirrorToggleBtn.addEventListener('click', () => {
+      state.mirror = !state.mirror;
+      syncSettingsUI();
+    });
+
+    showCountToggleBtn.addEventListener('click', () => {
+      state.showFaceCount = !state.showFaceCount;
+      syncSettingsUI();
+    });
+
+    // Reset settings
+    resetSettingsBtn.addEventListener('click', () => {
+      Object.assign(state, DEFAULTS);
+      state.rotation = 0;
+      syncSettingsUI();
+      updateDetectorConfidence(state.minConfidence);
+    });
+
+    // Clean up webcam tracks when navigating away
+    window.addEventListener('beforeunload', () => {
+      stopCamera(false);
+    });
+
+    /**
+     * Application bootstrap on window load.
+     */
+    window.addEventListener('load', () => {
+      state.supportsCtxFilter = detectCanvasFilterSupport();
+      syncSettingsUI();
+      updateRunStateUI();
+      syncFullscreenUI();
+      startCamera(null);
+    });
+  </script>
+</body>
+</html>
