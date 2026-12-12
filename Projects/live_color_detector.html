@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Live Color Detector</title>
+  <style>
+    /* ==========================================================================
+       Design Tokens & Base Reset (Zero External Dependencies)
+       ========================================================================== */
+    :root {
+      --bg-primary: #0b0f19;
+      --bg-secondary: #131a2a;
+      --bg-card: #1a2338;
+      --bg-card-hover: #222e48;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-active: rgba(255, 255, 255, 0.85);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-blue: #3b82f6;
+      --accent-blue-hover: #2563eb;
+      --danger-red: #ef4444;
+      --danger-red-hover: #dc2626;
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      outline: none;
+      background: none;
+      color: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ==========================================================================
+       View Management
+       ========================================================================== */
+    .view {
+      display: none;
+      min-height: 100dvh;
+      width: 100%;
+    }
+
+    .view.active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ==========================================================================
+       VIEW 1: Option Selection Page
+       ========================================================================== */
+    #setup-view {
+      align-items: center;
+      padding: 24px 16px 40px;
+      background: radial-gradient(circle at top center, #18233d 0%, var(--bg-primary) 65%);
+    }
+
+    .setup-container {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .app-header {
+      text-align: center;
+      padding: 8px 0 4px;
+    }
+
+    .app-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.14);
+      color: #60a5fa;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      border: 1px solid rgba(59, 130, 246, 0.25);
+    }
+
+    .app-title {
+      font-size: clamp(1.65rem, 5vw, 2.15rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .app-subtitle {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* Error Banner */
+    .error-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      color: #fca5a5;
+      font-size: 0.9rem;
+      line-height: 1.45;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .error-banner.visible {
+      display: flex;
+    }
+
+    .error-content {
+      flex: 1;
+    }
+
+    .error-title {
+      font-weight: 700;
+      color: #fecaca;
+      margin-bottom: 4px;
+    }
+
+    .error-retry-btn {
+      margin-top: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.22);
+      color: #ffffff;
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: background 0.15s ease;
+    }
+
+    .error-retry-btn:hover {
+      background: rgba(239, 68, 68, 0.35);
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .section-selected-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      background: var(--bg-card);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .pill-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    /* Color Swatch Grid */
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 380px) {
+      .swatch-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .swatch-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 6px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 2px solid transparent;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      min-height: 78px;
+    }
+
+    .swatch-btn:hover {
+      background: var(--bg-card-hover);
+      transform: translateY(-1px);
+    }
+
+    .swatch-btn.selected {
+      border-color: var(--border-active);
+      background: var(--bg-card-hover);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35);
+    }
+
+    .swatch-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.25), 0 3px 8px rgba(0, 0, 0, 0.35);
+      position: relative;
+    }
+
+    .swatch-check {
+      opacity: 0;
+      transform: scale(0.6);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    .swatch-btn.selected .swatch-check {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .swatch-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .swatch-btn.selected .swatch-label {
+      color: var(--text-primary);
+    }
+
+    /* Collapsible Detection Settings */
+    .settings-toggle {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 0;
+      color: var(--text-primary);
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .settings-toggle-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .settings-chevron {
+      transition: transform 0.2s ease;
+      color: var(--text-secondary);
+    }
+
+    .settings-toggle[aria-expanded="true"] .settings-chevron {
+      transform: rotate(180deg);
+    }
+
+    .settings-body {
+      display: none;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-subtle);
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .settings-body.open {
+      display: flex;
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+
+    .slider-label {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .slider-value {
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-card-hover);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      border: 2px solid #ffffff;
+      cursor: pointer;
+    }
+
+    /* Primary & Secondary Action Buttons */
+    .actions-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      min-height: 54px;
+      padding: 14px 20px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+      color: #ffffff;
+      font-size: 1.02rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 28px rgba(37, 99, 235, 0.45);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.88rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+    }
+
+    .offline-note {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* ==========================================================================
+       VIEW 2: Live Detection Page
+       ========================================================================== */
+    #live-view {
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    /* Top HUD Overlay */
+    .live-hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      padding: max(12px, env(safe-area-inset-top)) 14px 12px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0) 100%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.76);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+
+    .hud-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.6);
+      flex-shrink: 0;
+    }
+
+    .hud-count {
+      background: rgba(59, 130, 246, 0.25);
+      border-color: rgba(96, 165, 250, 0.45);
+      color: #bfdbfe;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Main Canvas Stage */
+    .canvas-stage {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: #05070c;
+    }
+
+    #display-canvas {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* Hidden video element for camera stream */
+    #camera-video {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Bottom Control Bar */
+    .live-controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      padding: 16px 16px max(20px, env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .btn-switch-cam {
+      min-height: 50px;
+      padding: 12px 18px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.85);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      font-size: 0.92rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .btn-switch-cam:hover {
+      background: rgba(51, 65, 85, 0.95);
+    }
+
+    .btn-switch-cam:active {
+      transform: scale(0.97);
+    }
+
+    .btn-stop {
+      min-height: 50px;
+      min-width: 140px;
+      padding: 12px 26px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+      color: #ffffff;
+      font-size: 0.98rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.45);
+      transition: filter 0.15s ease, transform 0.15s ease;
+    }
+
+    .btn-stop:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-stop:active {
+      transform: scale(0.97);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       VIEW 1: OPTION SELECTION PAGE (START SCREEN)
+       ======================================================================== -->
+  <main id="setup-view" class="view active">
+    <div class="setup-container">
+
+      <header class="app-header">
+        <div class="app-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <circle cx="12" cy="12" r="4"></circle>
+          </svg>
+          Real-Time Vision
+        </div>
+        <h1 class="app-title">Live Color Detector</h1>
+        <p class="app-subtitle">Pick a target color and bounding box style, then start your camera for instant live tracking.</p>
+      </header>
+
+      <!-- Camera Error Banner -->
+      <div id="error-banner" class="error-banner" role="alert">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; margin-top:2px;">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <div class="error-content">
+          <div class="error-title" id="error-title">Camera Access Unavailable</div>
+          <div id="error-message">Please allow camera permissions in your browser settings and try again.</div>
+          <button type="button" id="retry-camera-btn" class="error-retry-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+            Retry Camera
+          </button>
+        </div>
+      </div>
+
+      <!-- Target Color Palette -->
+      <section class="card">
+        <div class="section-header">
+          <h2 class="section-title">1. Target Color to Detect</h2>
+          <span class="section-selected-pill">
+            <span id="selected-target-dot" class="pill-dot"></span>
+            <span id="selected-target-name">Red</span>
+          </span>
+        </div>
+        <div id="target-color-grid" class="swatch-grid" role="radiogroup" aria-label="Target Color to Detect"></div>
+      </section>
+
+      <!-- Bounding Box Color Palette -->
+      <section class="card">
+        <div class="section-header">
+          <h2 class="section-title">2. Bounding Box Color</h2>
+          <span class="section-selected-pill">
+            <span id="selected-box-dot" class="pill-dot"></span>
+            <span id="selected-box-name">Lime Green</span>
+          </span>
+        </div>
+        <div id="box-color-grid" class="swatch-grid" role="radiogroup" aria-label="Bounding Box Color"></div>
+      </section>
+
+      <!-- Collapsible Detection Settings -->
+      <section class="card">
+        <button type="button" id="settings-toggle" class="settings-toggle" aria-expanded="false" aria-controls="settings-body">
+          <span class="settings-toggle-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="1" y1="14" x2="7" y2="14"></line>
+              <line x1="9" y1="8" x2="15" y2="8"></line>
+              <line x1="17" y1="16" x2="23" y2="16"></line>
+            </svg>
+            Detection Settings (Optional)
+          </span>
+          <svg class="settings-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+
+        <div id="settings-body" class="settings-body">
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="hue-tolerance-slider" class="slider-label">Hue Tolerance (OpenCV 0–179 scale)</label>
+              <span id="hue-tolerance-val" class="slider-value">±10 (±20°)</span>
+            </div>
+            <input type="range" id="hue-tolerance-slider" min="3" max="30" step="1" value="10" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="min-area-slider" class="slider-label">Minimum Object Area</label>
+              <span id="min-area-val" class="slider-value">500 px</span>
+            </div>
+            <input type="range" id="min-area-slider" min="100" max="5000" step="100" value="500" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Action Buttons -->
+      <div class="actions-stack">
+        <button type="button" id="start-camera-btn" class="btn-primary">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+          Allow Camera &amp; Start Detection
+        </button>
+
+        <button type="button" id="upload-image-btn" class="btn-secondary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          No camera? Test with an image instead
+        </button>
+        <input type="file" id="image-file-input" accept="image/*" class="hidden" />
+
+        <p class="offline-note">Runs 100% locally in your browser. No video or images ever leave your device.</p>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ========================================================================
+       VIEW 2: LIVE DETECTION PAGE
+       ======================================================================== -->
+  <section id="live-view" class="view" aria-label="Live Color Detection">
+
+    <!-- Top Overlay HUD -->
+    <div class="live-hud">
+      <div class="hud-group">
+        <div class="hud-pill">
+          <span id="hud-target-swatch" class="hud-swatch"></span>
+          <span>Target: <strong id="hud-target-name">Red</strong></span>
+        </div>
+        <div class="hud-pill">
+          <span id="hud-box-swatch" class="hud-swatch"></span>
+          <span>Box</span>
+        </div>
+      </div>
+
+      <div class="hud-pill hud-count">
+        <span id="hud-object-count">0</span> detected
+      </div>
+    </div>
+
+    <!-- Responsive Canvas Stage -->
+    <div class="canvas-stage">
+      <video id="camera-video" playsinline autoplay muted></video>
+      <canvas id="display-canvas"></canvas>
+    </div>
+
+    <!-- Bottom Control Bar -->
+    <div class="live-controls">
+      <button type="button" id="switch-camera-btn" class="btn-switch-cam" title="Switch Front / Rear Camera">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"></path>
+          <path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="m18 22-3-3 3-3"></path>
+          <path d="m6 2 3 3-3 3"></path>
+        </svg>
+        Switch Camera
+      </button>
+
+      <button type="button" id="stop-btn" class="btn-stop">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="5" y="5" width="14" height="14" rx="2.5"></rect>
+        </svg>
+        Stop
+      </button>
+    </div>
+
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ======================================================================
+         1. Predefined Palettes & Application State
+         ====================================================================== */
+      const TARGET_COLORS = [
+        { name: 'Red',          hex: '#FF0000' },
+        { name: 'Orange',       hex: '#FF7F00' },
+        { name: 'Yellow',       hex: '#FFFF00' },
+        { name: 'Green',        hex: '#00CC00' },
+        { name: 'Cyan',         hex: '#00CCCC' },
+        { name: 'Blue',         hex: '#0044FF' },
+        { name: 'Purple',       hex: '#8800FF' },
+        { name: 'Pink/Magenta', hex: '#FF00AA' }
+      ];
+
+      const BOX_COLORS = [
+        { name: 'Lime Green',    hex: '#00FF00' },
+        { name: 'Red',           hex: '#FF2222' },
+        { name: 'Electric Blue', hex: '#0088FF' },
+        { name: 'Yellow',        hex: '#FFDD00' },
+        { name: 'Cyan',          hex: '#00FFFF' },
+        { name: 'Magenta',       hex: '#FF00FF' },
+        { name: 'White',         hex: '#FFFFFF' },
+        { name: 'Black',         hex: '#111111' }
+      ];
+
+      const state = {
+        targetColor: TARGET_COLORS[0], // Default: Red
+        boxColor: BOX_COLORS[0],       // Default: Lime Green
+        hueTolerance: 10,              // OpenCV 0-179 scale (default ±10)
+        minArea: 500,                  // Minimum contour area in full video pixels
+        facingMode: 'environment',     // Prefer rear camera on mobile
+        stream: null,
+        rafId: null,
+        isRunning: false,
+        mode: 'camera'                 // 'camera' or 'image'
+      };
+
+      /* ======================================================================
+         2. DOM Element References
+         ====================================================================== */
+      const setupView         = document.getElementById('setup-view');
+      const liveView          = document.getElementById('live-view');
+      const errorBanner       = document.getElementById('error-banner');
+      const errorTitle        = document.getElementById('error-title');
+      const errorMessage      = document.getElementById('error-message');
+      const retryCameraBtn    = document.getElementById('retry-camera-btn');
+
+      const targetColorGrid   = document.getElementById('target-color-grid');
+      const boxColorGrid      = document.getElementById('box-color-grid');
+      const selectedTargetDot = document.getElementById('selected-target-dot');
+      const selectedTargetName= document.getElementById('selected-target-name');
+      const selectedBoxDot    = document.getElementById('selected-box-dot');
+      const selectedBoxName   = document.getElementById('selected-box-name');
+
+      const settingsToggle    = document.getElementById('settings-toggle');
+      const settingsBody      = document.getElementById('settings-body');
+      const hueSlider         = document.getElementById('hue-tolerance-slider');
+      const hueValLabel       = document.getElementById('hue-tolerance-val');
+      const minAreaSlider     = document.getElementById('min-area-slider');
+      const minAreaValLabel   = document.getElementById('min-area-val');
+
+      const startCameraBtn    = document.getElementById('start-camera-btn');
+      const uploadImageBtn    = document.getElementById('upload-image-btn');
+      const imageFileInput    = document.getElementById('image-file-input');
+
+      const videoEl           = document.getElementById('camera-video');
+      const displayCanvas     = document.getElementById('display-canvas');
+      const displayCtx        = displayCanvas.getContext('2d', { alpha: false });
+
+      const hudTargetSwatch   = document.getElementById('hud-target-swatch');
+      const hudTargetName     = document.getElementById('hud-target-name');
+      const hudBoxSwatch      = document.getElementById('hud-box-swatch');
+      const hudObjectCount    = document.getElementById('hud-object-count');
+
+      const switchCameraBtn   = document.getElementById('switch-camera-btn');
+      const stopBtn           = document.getElementById('stop-btn');
+
+      /* ======================================================================
+         3. Offscreen Processing Buffers (Zero Per-Frame GC)
+         ====================================================================== */
+      const procCanvas = document.createElement('canvas');
+      const procCtx    = procCanvas.getContext('2d', { willReadFrequently: true });
+      const PROC_MAX_WIDTH = 320; // Downscale width for fast 30-60 FPS on phones
+
+      let procWidth  = 0;
+      let procHeight = 0;
+      let maskBuffer = null;  // Uint8Array(procWidth * procHeight)
+      let bfsQueue   = null;  // Int32Array(procWidth * procHeight)
+
+      /**
+       * Allocates or resizes the offscreen processing buffers when frame dimensions change.
+       */
+      function ensureProcessingBuffers(srcWidth, srcHeight) {
+        const scale = Math.min(1, PROC_MAX_WIDTH / srcWidth);
+        const w = Math.max(1, Math.round(srcWidth * scale));
+        const h = Math.max(1, Math.round(srcHeight * scale));
+
+        if (w !== procWidth || h !== procHeight) {
+          procWidth = w;
+          procHeight = h;
+          procCanvas.width = w;
+          procCanvas.height = h;
+          maskBuffer = new Uint8Array(w * h);
+          bfsQueue = new Int32Array(w * h);
+        }
+      }
+
+      /* ======================================================================
+         4. Color Math: OpenCV-Equivalent RGB -> HSV (H: 0-179, S: 0-255, V: 0-255)
+         ====================================================================== */
+      function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        return {
+          r: parseInt(clean.substring(0, 2), 16),
+          g: parseInt(clean.substring(2, 4), 16),
+          b: parseInt(clean.substring(4, 6), 16)
+        };
+      }
+
+      /**
+       * Converts RGB (0-255) to OpenCV HSV:
+       *   H in [0, 179], S in [0, 255], V in [0, 255]
+       */
+      function rgbToOpenCvHsv(r, g, b) {
+        const max = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const min = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        const diff = max - min;
+
+        const v = max;
+        const s = max === 0 ? 0 : Math.round((diff * 255) / max);
+
+        let h = 0;
+        if (diff !== 0) {
+          if (max === r) {
+            h = (60 * (g - b)) / diff;
+          } else if (max === g) {
+            h = 120 + (60 * (b - r)) / diff;
+          } else {
+            h = 240 + (60 * (r - g)) / diff;
+          }
+          if (h < 0) h += 360;
+          // OpenCV scales 0-360 degrees into 0-179
+          h = Math.round(h / 2) % 180;
+        }
+        return { h, s, v };
+      }
+
+      /**
+       * Returns contrast color (black or white) for checkmark icon inside a swatch.
+       */
+      function getCheckmarkColor(hex) {
+        const { r, g, b } = hexToRgb(hex);
+        const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+        return luminance > 155 ? '#0f172a' : '#ffffff';
+      }
+
+      /* ======================================================================
+         5. Real-Time Color Detection & Connected-Component Blob Extraction
+         ====================================================================== */
+      /**
+       * Detects blobs matching the selected target color in the source media
+       * (video or image), draws the frame and bounding boxes onto displayCanvas,
+       * and returns the count of detected objects.
+       */
+      function processAndRenderFrame(source, srcWidth, srcHeight) {
+        if (!srcWidth || !srcHeight) return 0;
+
+        // 1. Ensure display canvas matches source aspect ratio & resolution
+        if (displayCanvas.width !== srcWidth || displayCanvas.height !== srcHeight) {
+          displayCanvas.width = srcWidth;
+          displayCanvas.height = srcHeight;
+        }
+
+        // 2. Draw full-resolution frame to display canvas
+        displayCtx.drawImage(source, 0, 0, srcWidth, srcHeight);
+
+        // 3. Downscale frame to processing canvas for fast pixel analysis
+        ensureProcessingBuffers(srcWidth, srcHeight);
+        procCtx.drawImage(source, 0, 0, procWidth, procHeight);
+
+        const imgData = procCtx.getImageData(0, 0, procWidth, procHeight).data;
+        const totalPixels = procWidth * procHeight;
+
+        // 4. Compute target Hue in OpenCV 0-179 scale
+        const targetRgb = hexToRgb(state.targetColor.hex);
+        const targetHue = rgbToOpenCvHsv(targetRgb.r, targetRgb.g, targetRgb.b).h;
+        const tol = state.hueTolerance;
+
+        // Minimum S and V thresholds matching OpenCV code (100, 100)
+        const MIN_S = 100;
+        const MIN_V = 100;
+
+        // 5. Build binary mask using fast inline RGB -> HSV conversion
+        for (let i = 0, p = 0; i < totalPixels; i++, p += 4) {
+          const r = imgData[p];
+          const g = imgData[p + 1];
+          const b = imgData[p + 2];
+
+          const max = r > g ? (r > b ? r : b) : (g > b ? g : b);
+          if (max < MIN_V) {
+            maskBuffer[i] = 0;
+            continue;
+          }
+
+          const min = r < g ? (r < b ? r : b) : (g < b ? g : b);
+          const diff = max - min;
+          // S = (diff * 255) / max >= MIN_S  <=>  diff * 255 >= MIN_S * max
+          if (diff * 255 < MIN_S * max) {
+            maskBuffer[i] = 0;
+            continue;
+          }
+
+          // Compute Hue in 0-179 scale
+          let hDeg;
+          if (max === r) {
+            hDeg = (60 * (g - b)) / diff;
+          } else if (max === g) {
+            hDeg = 120 + (60 * (b - r)) / diff;
+          } else {
+            hDeg = 240 + (60 * (r - g)) / diff;
+          }
+          if (hDeg < 0) hDeg += 360;
+          const h = (hDeg * 0.5) | 0; // 0..179
+
+          // Circular Hue distance on 0..179 ring (handles Red wrap-around cleanly)
+          let dh = Math.abs(h - targetHue);
+          if (dh > 90) dh = 180 - dh;
+
+          maskBuffer[i] = dh <= tol ? 1 : 0;
+        }
+
+        // 6. Connected-Component Labeling (4-connected iterative BFS)
+        const scaleX = srcWidth / procWidth;
+        const scaleY = srcHeight / procHeight;
+        const areaScale = scaleX * scaleY;
+        const minProcArea = state.minArea / areaScale;
+
+        let detectedCount = 0;
+
+        displayCtx.strokeStyle = state.boxColor.hex;
+        displayCtx.lineWidth = Math.max(3, Math.round(srcWidth / 240));
+        displayCtx.lineJoin = 'round';
+
+        for (let idx = 0; idx < totalPixels; idx++) {
+          if (maskBuffer[idx] !== 1) continue;
+
+          // Start BFS for this blob
+          let qHead = 0;
+          let qTail = 0;
+          bfsQueue[qTail++] = idx;
+          maskBuffer[idx] = 2; // Mark visited
+
+          let minX = idx % procWidth;
+          let maxX = minX;
+          let minY = (idx / procWidth) | 0;
+          let maxY = minY;
+          let blobArea = 0;
+
+          while (qHead < qTail) {
+            const curr = bfsQueue[qHead++];
+            blobArea++;
+
+            const cx = curr % procWidth;
+            const cy = (curr / procWidth) | 0;
+
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+
+            // Left
+            if (cx > 0 && maskBuffer[curr - 1] === 1) {
+              maskBuffer[curr - 1] = 2;
+              bfsQueue[qTail++] = curr - 1;
+            }
+            // Right
+            if (cx + 1 < procWidth && maskBuffer[curr + 1] === 1) {
+              maskBuffer[curr + 1] = 2;
+              bfsQueue[qTail++] = curr + 1;
+            }
+            // Up
+            if (cy > 0 && maskBuffer[curr - procWidth] === 1) {
+              maskBuffer[curr - procWidth] = 2;
+              bfsQueue[qTail++] = curr - procWidth;
+            }
+            // Down
+            if (cy + 1 < procHeight && maskBuffer[curr + procWidth] === 1) {
+              maskBuffer[curr + procWidth] = 2;
+              bfsQueue[qTail++] = curr + procWidth;
+            }
+          }
+
+          // Filter by scaled area > minArea (default 500 px)
+          if (blobArea >= minProcArea) {
+            detectedCount++;
+            const rx = Math.round(minX * scaleX);
+            const ry = Math.round(minY * scaleY);
+            const rw = Math.round((maxX - minX + 1) * scaleX);
+            const rh = Math.round((maxY - minY + 1) * scaleY);
+            displayCtx.strokeRect(rx, ry, rw, rh);
+          }
+        }
+
+        hudObjectCount.textContent = String(detectedCount);
+        return detectedCount;
+      }
+
+      /* ======================================================================
+         6. Camera Lifecycle & Animation Loop
+         ====================================================================== */
+      function showError(title, message) {
+        errorTitle.textContent = title;
+        errorMessage.textContent = message;
+        errorBanner.classList.add('visible');
+      }
+
+      function hideError() {
+        errorBanner.classList.remove('visible');
+      }
+
+      function updateLiveHud() {
+        hudTargetSwatch.style.backgroundColor = state.targetColor.hex;
+        hudTargetName.textContent = state.targetColor.name;
+        hudBoxSwatch.style.backgroundColor = state.boxColor.hex;
+        hudObjectCount.textContent = '0';
+      }
+
+      function showView(viewName) {
+        if (viewName === 'live') {
+          setupView.classList.remove('active');
+          liveView.classList.add('active');
+        } else {
+          liveView.classList.remove('active');
+          setupView.classList.add('active');
+        }
+      }
+
+      function stopActiveStream() {
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+        state.isRunning = false;
+
+        if (state.stream) {
+          state.stream.getTracks().forEach((track) => {
+            try {
+              track.stop();
+            } catch (_) {
+              // Ignore track stop errors
+            }
+          });
+          state.stream = null;
+        }
+
+        if (videoEl.srcObject) {
+          videoEl.pause();
+          videoEl.srcObject = null;
+        }
+      }
+
+      function detectionLoop() {
+        if (!state.isRunning) return;
+
+        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+          processAndRenderFrame(videoEl, videoEl.videoWidth, videoEl.videoHeight);
+        }
+        state.rafId = requestAnimationFrame(detectionLoop);
+      }
+
+      async function startCameraDetection() {
+        hideError();
+        stopActiveStream();
+        state.mode = 'camera';
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showError(
+            'Camera Not Supported',
+            'Your browser does not support camera access (or this page requires HTTPS/localhost). You can still test using an uploaded image below.'
+          );
+          return;
+        }
+
+        try {
+          const constraints = {
+            audio: false,
+            video: {
+              facingMode: { ideal: state.facingMode },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            }
+          };
+
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          state.stream = stream;
+          videoEl.srcObject = stream;
+
+          await videoEl.play();
+
+          updateLiveHud();
+          switchCameraBtn.classList.remove('hidden');
+          showView('live');
+
+          state.isRunning = true;
+          state.rafId = requestAnimationFrame(detectionLoop);
+        } catch (err) {
+          stopActiveStream();
+          let title = 'Camera Access Denied';
+          let msg = 'Please allow camera permission in your browser and tap Retry.';
+
+          if (err && err.name === 'NotFoundError') {
+            title = 'No Camera Found';
+            msg = 'No camera was detected on this device. You can test color detection using an uploaded image instead.';
+          } else if (err && err.name === 'NotReadableError') {
+            title = 'Camera Busy';
+            msg = 'Your camera is currently being used by another app. Close the other app and try again.';
+          } else if (err && err.name === 'OverconstrainedError') {
+            // Fallback to any available camera
+            try {
+              const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+              state.stream = fallbackStream;
+              videoEl.srcObject = fallbackStream;
+              await videoEl.play();
+              updateLiveHud();
+              switchCameraBtn.classList.remove('hidden');
+              showView('live');
+              state.isRunning = true;
+              state.rafId = requestAnimationFrame(detectionLoop);
+              return;
+            } catch (_) {
+              title = 'Camera Error';
+              msg = 'Could not start the camera with the requested settings.';
+            }
+          }
+          showError(title, msg);
+        }
+      }
+
+      async function handleSwitchCamera() {
+        if (state.mode !== 'camera') return;
+        state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+        await startCameraDetection();
+      }
+
+      function handleStop() {
+        stopActiveStream();
+        // Clear display canvas
+        displayCtx.clearRect(0, 0, displayCanvas.width, displayCanvas.height);
+        showView('setup');
+      }
+
+      /* ======================================================================
+         7. Image Upload Fallback Mode (Offline Testing Without Camera)
+         ====================================================================== */
+      function handleImageUpload(file) {
+        if (!file) return;
+        hideError();
+        stopActiveStream();
+        state.mode = 'image';
+
+        const img = new Image();
+        const objectUrl = URL.createObjectURL(file);
+
+        img.onload = () => {
+          URL.revokeObjectURL(objectUrl);
+          updateLiveHud();
+          switchCameraBtn.classList.add('hidden');
+          showView('live');
+          processAndRenderFrame(img, img.naturalWidth, img.naturalHeight);
+        };
+
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          showError('Invalid Image', 'Could not load the selected image file. Please try another image.');
+        };
+
+        img.src = objectUrl;
+      }
+
+      /* ======================================================================
+         8. UI Rendering & Event Bindings
+         ====================================================================== */
+      function renderPalette(container, colors, selectedHex, onSelect) {
+        container.innerHTML = '';
+        colors.forEach((color) => {
+          const isSelected = color.hex === selectedHex;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'swatch-btn' + (isSelected ? ' selected' : '');
+          btn.setAttribute('role', 'radio');
+          btn.setAttribute('aria-checked', String(isSelected));
+
+          const checkColor = getCheckmarkColor(color.hex);
+
+          btn.innerHTML = `
+            <span class="swatch-circle" style="background-color: ${color.hex};">
+              <svg class="swatch-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${checkColor}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            <span class="swatch-label">${color.name}</span>
+          `;
+
+          btn.addEventListener('click', () => onSelect(color));
+          container.appendChild(btn);
+        });
+      }
+
+      function syncSetupUI() {
+        selectedTargetDot.style.backgroundColor = state.targetColor.hex;
+        selectedTargetName.textContent = state.targetColor.name;
+        selectedBoxDot.style.backgroundColor = state.boxColor.hex;
+        selectedBoxName.textContent = state.boxColor.name;
+
+        renderPalette(targetColorGrid, TARGET_COLORS, state.targetColor.hex, (color) => {
+          state.targetColor = color;
+          syncSetupUI();
+        });
+
+        renderPalette(boxColorGrid, BOX_COLORS, state.boxColor.hex, (color) => {
+          state.boxColor = color;
+          syncSetupUI();
+        });
+      }
+
+      // Settings accordion toggle
+      settingsToggle.addEventListener('click', () => {
+        const isOpen = settingsBody.classList.toggle('open');
+        settingsToggle.setAttribute('aria-expanded', String(isOpen));
+      });
+
+      // Sliders
+      hueSlider.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        state.hueTolerance = val;
+        hueValLabel.textContent = `±${val} (±${val * 2}°)`;
+      });
+
+      minAreaSlider.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        state.minArea = val;
+        minAreaValLabel.textContent = `${val} px`;
+      });
+
+      // Primary actions
+      startCameraBtn.addEventListener('click', startCameraDetection);
+      retryCameraBtn.addEventListener('click', startCameraDetection);
+      switchCameraBtn.addEventListener('click', handleSwitchCamera);
+      stopBtn.addEventListener('click', handleStop);
+
+      // Image upload fallback
+      uploadImageBtn.addEventListener('click', () => {
+        imageFileInput.value = '';
+        imageFileInput.click();
+      });
+
+      imageFileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleImageUpload(e.target.files[0]);
+        }
+      });
+
+      // Ensure camera is always released if user leaves or refreshes the page
+      window.addEventListener('pagehide', stopActiveStream);
+      window.addEventListener('beforeunload', stopActiveStream);
+
+      // Initialize UI on load
+      syncSetupUI();
+    })();
+  </script>
+</body>
+</html>
