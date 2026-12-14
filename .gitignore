@@ -49,3 +49,5 @@ db.sqlite3
 *.iml
 
 globalAirQuality.csv
+
+clf-data
