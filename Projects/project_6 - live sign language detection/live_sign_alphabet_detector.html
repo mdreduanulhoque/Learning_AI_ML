@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Sign Alphabet Detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --surface-subtle: #f0f3f6;
+      --border: #dfe5ec;
+      --text: #111827;
+      --text-muted: #5b6675;
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.12);
+      --green-box: #16a34a;
+      --shadow: 0 10px 30px rgba(17, 24, 39, 0.06);
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 32px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.015em;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #9ca3af;
+      transition: background 0.2s ease;
+    }
+
+    .status-pill.active .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 0 3px var(--green-soft);
+    }
+
+    .status-pill.active {
+      color: #15803d;
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 11px;
+      padding: 8px 14px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--surface-subtle);
+      transform: translateY(-0.5px);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--green);
+      border-color: var(--green);
+      color: #ffffff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #15803d;
+      border-color: #15803d;
+    }
+
+    button.toggle-on {
+      background: var(--green-soft);
+      border-color: #86efac;
+      color: #15803d;
+    }
+
+    .nav-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-subtle);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .nav-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .nav-tab.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(17, 24, 39, 0.06);
+    }
+
+    .symbols-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .symbols-panel.active {
+      display: flex;
+    }
+
+    .symbols-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .symbols-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .symbols-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+      gap: 12px;
+    }
+
+    .symbol-card {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+      transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .symbol-card:hover {
+      border-color: #86efac;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(22, 163, 74, 0.08);
+    }
+
+    .symbol-card.live-match {
+      border-color: var(--green);
+      background: #f0fdf4;
+      box-shadow: 0 0 0 3px var(--green-soft);
+    }
+
+    .symbol-letter {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .symbol-img-wrap {
+      width: 100%;
+      height: 84px;
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 6px;
+    }
+
+    .symbol-img-wrap img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .symbol-cue {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: 1fr 250px;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 760px) {
+      .stage-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .viewport-card {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      aspect-ratio: 4 / 3;
+      min-height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video {
+      display: none;
+    }
+
+    canvas#outputCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+
+    .placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 24px;
+      text-align: center;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .placeholder.hidden {
+      display: none;
+    }
+
+    .placeholder-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      color: var(--text);
+    }
+
+    .readout-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .readout-top {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+    }
+
+    .readout-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .letter-box {
+      width: 100%;
+      min-height: 132px;
+      border-radius: 16px;
+      border: 2px dashed var(--border);
+      background: var(--surface-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.16s ease;
+      padding: 12px;
+    }
+
+    .letter-box.detected {
+      border: 2.5px solid var(--green);
+      background: #f0fdf4;
+      box-shadow: 0 0 0 4px var(--green-soft);
+    }
+
+    .letter-char {
+      font-size: 64px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: #9ca3af;
+    }
+
+    .letter-box.detected .letter-char {
+      color: var(--green);
+    }
+
+    .letter-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .letter-box.detected .letter-sub {
+      color: #15803d;
+    }
+
+    .word-strip {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .word-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .clear-btn {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 7px;
+    }
+
+    .word-output {
+      min-height: 38px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--text);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 10px 16px;
+      border-radius: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 40;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span style="display:inline-flex;width:28px;height:28px;border-radius:8px;background:#dcfce7;color:#16a34a;align-items:center;justify-content:center;font-weight:800;">A</span>
+        <span>Sign Alphabet Detector</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary sections">
+        <button id="detectorTabBtn" class="nav-tab active" type="button">Live Detector</button>
+        <button id="viewSymbolsBtn" class="nav-tab" type="button">View Symbols</button>
+      </nav>
+
+      <div id="statusPill" class="status-pill">
+        <span class="status-dot"></span>
+        <span id="statusText">Ready</span>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" class="primary" type="button">Start Camera</button>
+        <button id="stopBtn" type="button" disabled>Stop</button>
+        <button id="mirrorBtn" class="toggle-on" type="button">Mirror: On</button>
+        <button id="landmarksBtn" class="toggle-on" type="button">Points: On</button>
+      </div>
+    </header>
+
+    <section id="detectorSection" class="stage-grid">
+      <div class="viewport-card">
+        <video id="webcam" playsinline autoplay muted></video>
+        <canvas id="outputCanvas"></canvas>
+        <div id="placeholder" class="placeholder">
+          <div class="placeholder-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v5"/>
+              <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v6"/>
+              <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/>
+              <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+            </svg>
+          </div>
+          <div id="placeholderMsg">Click <strong>Start Camera</strong> to detect hand landmarks and alphabet signs</div>
+        </div>
+      </div>
+
+      <aside class="readout-card">
+        <div class="readout-top">
+          <span class="readout-label">Detected Letter</span>
+          <div id="letterBox" class="letter-box">
+            <span id="letterChar" class="letter-char">—</span>
+            <span id="letterSub" class="letter-sub">No hand in frame</span>
+          </div>
+        </div>
+
+        <div class="word-strip">
+          <div class="word-header">
+            <span>Captured Letters</span>
+            <button id="clearWordBtn" class="clear-btn" type="button">Clear</button>
+          </div>
+          <div id="wordOutput" class="word-output"></div>
+        </div>
+      </aside>
+    </section>
+
+    <section id="symbolsSection" class="symbols-panel" aria-label="View Symbols">
+      <div class="symbols-header">
+        <div class="symbols-title">View Symbols</div>
+        <button id="backToDetectorBtn" type="button">Back to Detector</button>
+      </div>
+      <div id="symbolsGrid" class="symbols-grid"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const HAND_CONNECTIONS = [
+        [0, 1], [1, 2], [2, 3], [3, 4],
+        [0, 5], [5, 6], [6, 7], [7, 8],
+        [5, 9], [9, 10], [10, 11], [11, 12],
+        [9, 13], [13, 14], [14, 15], [15, 16],
+        [13, 17], [17, 18], [18, 19], [19, 20],
+        [0, 17]
+      ];
+
+      const videoEl = document.getElementById('webcam');
+      const canvasEl = document.getElementById('outputCanvas');
+      const ctx = canvasEl.getContext('2d');
+      const placeholderEl = document.getElementById('placeholder');
+      const placeholderMsgEl = document.getElementById('placeholderMsg');
+      const startBtn = document.getElementById('startBtn');
+      const stopBtn = document.getElementById('stopBtn');
+      const mirrorBtn = document.getElementById('mirrorBtn');
+      const landmarksBtn = document.getElementById('landmarksBtn');
+      const statusPill = document.getElementById('statusPill');
+      const statusText = document.getElementById('statusText');
+      const letterBox = document.getElementById('letterBox');
+      const letterChar = document.getElementById('letterChar');
+      const letterSub = document.getElementById('letterSub');
+      const wordOutput = document.getElementById('wordOutput');
+      const clearWordBtn = document.getElementById('clearWordBtn');
+      const detectorTabBtn = document.getElementById('detectorTabBtn');
+      const viewSymbolsBtn = document.getElementById('viewSymbolsBtn');
+      const backToDetectorBtn = document.getElementById('backToDetectorBtn');
+      const detectorSection = document.getElementById('detectorSection');
+      const symbolsSection = document.getElementById('symbolsSection');
+      const symbolsGrid = document.getElementById('symbolsGrid');
+      const toastEl = document.getElementById('toast');
+
+      const DETECTABLE_SYMBOLS = [
+        { letter: 'A', cue: 'Closed fist, thumb beside', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_A.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_A.svg' },
+        { letter: 'B', cue: 'Four fingers up, thumb across', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_B.svg?width=200', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_B.svg' },
+        { letter: 'C', cue: 'Curved C handshape', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_C.svg?width=200', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_C.svg' },
+        { letter: 'D', cue: 'Index up, thumb & fingers curved', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_D.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_D.svg' },
+        { letter: 'E', cue: 'Fingers curled down to thumb', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_E.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_E.svg' },
+        { letter: 'F', cue: 'Thumb & index circle, 3 up', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_F.svg?width=200', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_F.svg' },
+        { letter: 'G', cue: 'Index & thumb pointing sideways', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_G.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_G.svg' },
+        { letter: 'H', cue: 'Index & middle sideways', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_H.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_H.svg' },
+        { letter: 'I', cue: 'Pinky extended upward', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_I.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_I.svg' },
+        { letter: 'K', cue: 'Index & middle up, thumb at middle', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_K.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_K.svg' },
+        { letter: 'L', cue: 'Thumb & index L shape', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_L.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_L.svg' },
+        { letter: 'M', cue: 'Three fingers over thumb', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_M.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_M.svg' },
+        { letter: 'N', cue: 'Two fingers over thumb', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_N.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_N.svg' },
+        { letter: 'O', cue: 'Fingers & thumb form O', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_O.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_O.svg' },
+        { letter: 'P', cue: 'Index pointing down, middle out', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_P.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_P.svg' },
+        { letter: 'Q', cue: 'Index & thumb pointing down', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_Q.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_Q.svg' },
+        { letter: 'R', cue: 'Index & middle crossed', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_R.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_R.svg' },
+        { letter: 'S', cue: 'Fist with thumb over fingers', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_S.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_S.svg' },
+        { letter: 'T', cue: 'Thumb tucked between index & middle', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_T.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_T.svg' },
+        { letter: 'U', cue: 'Index & middle together up', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_U.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_U.svg' },
+        { letter: 'V', cue: 'Index & middle apart (V)', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_V.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_V.svg' },
+        { letter: 'W', cue: 'Index, middle & ring up', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_W.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_W.svg' },
+        { letter: 'X', cue: 'Index finger hooked', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_X.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_X.svg' },
+        { letter: 'Y', cue: 'Thumb & pinky extended out', img: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_Y.svg', fallback: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sign_language_Y.svg' }
+      ];
+
+      const state = {
+        running: false,
+        mirror: true,
+        showPoints: true,
+        stream: null,
+        landmarker: null,
+        rafId: null,
+        lastVideoTime: -1,
+        stableLetter: null,
+        stableCount: 0,
+        lastCommittedLetter: null,
+        committedWord: ''
+      };
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+          toastEl.classList.remove('show');
+        }, 3200);
+      }
+
+      function setStatus(label, active = false) {
+        statusText.textContent = label;
+        statusPill.classList.toggle('active', active);
+      }
+
+      function dist2D(a, b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+
+      function classifyHand(landmarks) {
+        const wrist = landmarks[0];
+        const middleMcp = landmarks[9];
+        const palmScale = Math.max(dist2D(wrist, middleMcp), 0.04);
+
+        const fingerDefs = [
+          { name: 'index', mcp: 5, pip: 6, dip: 7, tip: 8 },
+          { name: 'middle', mcp: 9, pip: 10, dip: 11, tip: 12 },
+          { name: 'ring', mcp: 13, pip: 14, dip: 15, tip: 16 },
+          { name: 'pinky', mcp: 17, pip: 18, dip: 19, tip: 20 }
+        ];
+
+        const extended = {};
+        for (const f of fingerDefs) {
+          const tipToWrist = dist2D(landmarks[f.tip], wrist);
+          const pipToWrist = dist2D(landmarks[f.pip], wrist);
+          const tipToMcp = dist2D(landmarks[f.tip], landmarks[f.mcp]);
+          extended[f.name] = tipToWrist > pipToWrist * 1.07 && tipToMcp > palmScale * 0.68;
+        }
+
+        const thumbTip = landmarks[4];
+        const thumbIp = landmarks[3];
+        const thumbMcp = landmarks[2];
+        const indexMcp = landmarks[5];
+        const middleMcpPt = landmarks[9];
+        const ringMcp = landmarks[13];
+        const pinkyMcp = landmarks[17];
+
+        const thumbExtended =
+          dist2D(thumbTip, indexMcp) > palmScale * 0.56 &&
+          dist2D(thumbTip, wrist) > dist2D(thumbIp, wrist) * 1.04;
+
+        const thumbAcrossPalm =
+          dist2D(thumbTip, ringMcp) < palmScale * 0.52 ||
+          dist2D(thumbTip, middleMcpPt) < palmScale * 0.48;
+
+        const thumbBetweenIndexMiddle =
+          dist2D(thumbTip, landmarks[6]) < palmScale * 0.45 &&
+          dist2D(thumbTip, landmarks[10]) < palmScale * 0.45;
+
+        const thumbToIndexTip = dist2D(thumbTip, landmarks[8]) / palmScale;
+        const thumbToMiddleTip = dist2D(thumbTip, landmarks[12]) / palmScale;
+
+        const indexMidDist = dist2D(landmarks[8], landmarks[12]) / palmScale;
+        const midRingDist = dist2D(landmarks[12], landmarks[16]) / palmScale;
+        const ringPinkyDist = dist2D(landmarks[16], landmarks[20]) / palmScale;
+
+        const indexHooked =
+          !extended.index &&
+          dist2D(landmarks[8], landmarks[5]) > palmScale * 0.42 &&
+          landmarks[8].y > landmarks[6].y;
+
+        const indexPointingHorizontal =
+          extended.index &&
+          !extended.middle &&
+          !extended.ring &&
+          !extended.pinky &&
+          Math.abs(landmarks[8].x - landmarks[5].x) > Math.abs(landmarks[8].y - landmarks[5].y) * 1.15;
+
+        const indexMidHorizontal =
+          extended.index &&
+          extended.middle &&
+          !extended.ring &&
+          !extended.pinky &&
+          Math.abs(landmarks[8].x - landmarks[5].x) > Math.abs(landmarks[8].y - landmarks[5].y) * 1.1;
+
+        const pointingDown =
+          (landmarks[8].y - landmarks[5].y) > palmScale * 0.55;
+
+        const upCount = [extended.index, extended.middle, extended.ring, extended.pinky].filter(Boolean).length;
+        const fourCurled = !extended.index && !extended.middle && !extended.ring && !extended.pinky;
+
+        if (thumbToIndexTip < 0.34 && extended.middle && extended.ring && extended.pinky) {
+          return { letter: 'F', confidence: 0.92 };
+        }
+        if (thumbToIndexTip < 0.36 && !extended.middle && !extended.ring && !extended.pinky) {
+          return { letter: 'O', confidence: 0.89 };
+        }
+        if (thumbExtended && extended.pinky && !extended.index && !extended.middle && !extended.ring) {
+          return { letter: 'Y', confidence: 0.93 };
+        }
+        if (thumbExtended && extended.index && !extended.middle && !extended.ring && !extended.pinky && !indexPointingHorizontal) {
+          return { letter: 'L', confidence: 0.93 };
+        }
+        if (indexPointingHorizontal && thumbExtended) {
+          return { letter: 'G', confidence: 0.87 };
+        }
+        if (indexMidHorizontal) {
+          return { letter: 'H', confidence: 0.86 };
+        }
+        if (pointingDown && extended.index && extended.middle && !extended.ring && !extended.pinky) {
+          return { letter: 'P', confidence: 0.85 };
+        }
+        if (pointingDown && extended.index && thumbExtended && !extended.middle) {
+          return { letter: 'Q', confidence: 0.84 };
+        }
+        if (extended.index && extended.middle && !extended.ring && !extended.pinky) {
+          if (indexMidDist < 0.24 && thumbToMiddleTip < 0.55) {
+            return { letter: 'K', confidence: 0.86 };
+          }
+          if (indexMidDist < 0.22 && landmarks[8].x < landmarks[12].x && state.mirror) {
+            return { letter: 'R', confidence: 0.82 };
+          }
+          if (indexMidDist < 0.24) {
+            return { letter: 'U', confidence: 0.89 };
+          }
+          return { letter: 'V', confidence: 0.92 };
+        }
+        if (extended.index && extended.middle && extended.ring && !extended.pinky) {
+          if (indexMidDist < 0.28 && midRingDist < 0.28) {
+            return { letter: 'W', confidence: 0.9 };
+          }
+          return { letter: 'W', confidence: 0.84 };
+        }
+        if (!extended.index && !extended.middle && !extended.ring && extended.pinky && !thumbExtended) {
+          return { letter: 'I', confidence: 0.92 };
+        }
+        if (extended.index && !extended.middle && !extended.ring && !extended.pinky && !thumbExtended) {
+          return { letter: 'D', confidence: 0.9 };
+        }
+        if (indexHooked && !extended.middle && !extended.ring && !extended.pinky) {
+          return { letter: 'X', confidence: 0.84 };
+        }
+        if (extended.index && extended.middle && extended.ring && extended.pinky) {
+          return { letter: 'B', confidence: 0.86 };
+        }
+        if (fourCurled) {
+          if (thumbBetweenIndexMiddle) {
+            return { letter: 'T', confidence: 0.83 };
+          }
+          if (thumbExtended && dist2D(thumbTip, pinkyMcp) > palmScale * 0.95) {
+            return { letter: 'A', confidence: 0.88 };
+          }
+          if (thumbAcrossPalm) {
+            return { letter: 'S', confidence: 0.86 };
+          }
+          if (dist2D(thumbTip, indexMcp) < palmScale * 0.55 && landmarks[4].y > landmarks[6].y) {
+            return { letter: 'E', confidence: 0.82 };
+          }
+          if (dist2D(thumbTip, ringMcp) < dist2D(thumbTip, pinkyMcp)) {
+            return { letter: 'M', confidence: 0.78 };
+          }
+          return { letter: 'N', confidence: 0.78 };
+        }
+
+        if (upCount === 1 && extended.index) {
+          return { letter: 'D', confidence: 0.76 };
+        }
+        return { letter: 'A', confidence: 0.72 };
+      }
+
+      function computeBoundingBox(landmarks, width, height, mirror) {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+
+        for (const pt of landmarks) {
+          const px = mirror ? (1 - pt.x) * width : pt.x * width;
+          const py = pt.y * height;
+          if (px < minX) minX = px;
+          if (py < minY) minY = py;
+          if (px > maxX) maxX = px;
+          if (py > maxY) maxY = py;
+        }
+
+        const padX = Math.max(18, (maxX - minX) * 0.16);
+        const padY = Math.max(22, (maxY - minY) * 0.18);
+
+        return {
+          x: Math.max(6, minX - padX),
+          y: Math.max(6, minY - padY),
+          w: Math.min(width - 12, (maxX - minX) + padX * 2),
+          h: Math.min(height - 12, (maxY - minY) + padY * 2)
+        };
+      }
+
+      function drawGreenBoxAndLetter(box, letter, confidence) {
+        ctx.save();
+        ctx.strokeStyle = '#16a34a';
+        ctx.lineWidth = 3.5;
+        ctx.fillStyle = 'rgba(22, 163, 74, 0.08)';
+
+        const r = 10;
+        ctx.beginPath();
+        ctx.roundRect(box.x, box.y, box.w, box.h, r);
+        ctx.fill();
+        ctx.stroke();
+
+        const labelText = `${letter}  ${Math.round(confidence * 100)}%`;
+        ctx.font = '700 18px Inter, -apple-system, sans-serif';
+        const metrics = ctx.measureText(labelText);
+        const badgeW = Math.max(54, metrics.width + 20);
+        const badgeH = 32;
+        const badgeX = Math.min(canvasEl.width - badgeW - 6, Math.max(6, box.x));
+        const badgeY = box.y > badgeH + 8 ? box.y - badgeH - 6 : box.y + 6;
+
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath();
+        ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 8);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, badgeX + 10, badgeY + badgeH / 2 + 0.5);
+        ctx.restore();
+      }
+
+      function drawHandPoints(landmarks, width, height, mirror) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(22, 163, 74, 0.72)';
+        ctx.lineWidth = 2;
+
+        for (const [a, b] of HAND_CONNECTIONS) {
+          const pa = landmarks[a];
+          const pb = landmarks[b];
+          const ax = mirror ? (1 - pa.x) * width : pa.x * width;
+          const ay = pa.y * height;
+          const bx = mirror ? (1 - pb.x) * width : pb.x * width;
+          const by = pb.y * height;
+
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < landmarks.length; i++) {
+          const pt = landmarks[i];
+          const px = mirror ? (1 - pt.x) * width : pt.x * width;
+          const py = pt.y * height;
+          const isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
+
+          ctx.beginPath();
+          ctx.arc(px, py, isTip ? 5.5 : 3.8, 0, Math.PI * 2);
+          ctx.fillStyle = isTip ? '#16a34a' : '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#16a34a';
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function updateReadout(letter, confidence) {
+        if (!letter) {
+          letterBox.classList.remove('detected');
+          highlightSymbolCard(null);
+          letterChar.textContent = '—';
+          letterSub.textContent = 'No hand in frame';
+          state.stableLetter = null;
+          state.stableCount = 0;
+          state.lastCommittedLetter = null;
+          return;
+        }
+
+        letterBox.classList.add('detected');
+        highlightSymbolCard(letter);
+        letterChar.textContent = letter;
+        letterSub.textContent = `Confidence ${Math.round(confidence * 100)}%`;
+
+        if (state.stableLetter === letter) {
+          state.stableCount += 1;
+        } else {
+          state.stableLetter = letter;
+          state.stableCount = 1;
+        }
+
+        if (state.stableCount >= 12 && state.lastCommittedLetter !== letter) {
+          state.committedWord += letter;
+          state.lastCommittedLetter = letter;
+          wordOutput.textContent = state.committedWord;
+        }
+      }
+
+      async function loadVisionModule() {
+        if (window.__visionModule) return window.__visionModule;
+        const mod = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+        window.__visionModule = mod;
+        return mod;
+      }
+
+      async function ensureHandLandmarker() {
+        if (state.landmarker) return state.landmarker;
+        setStatus('Loading vision model...');
+        const { FilesetResolver, HandLandmarker } = await loadVisionModule();
+        if (!FilesetResolver || typeof FilesetResolver.forVisionTasks !== 'function') {
+          throw new Error('Failed to initialize MediaPipe vision resolver.');
+        }
+        const vision = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        state.landmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.5,
+          minHandPresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+        return state.landmarker;
+      }
+
+      function renderFrame() {
+        if (!state.running) return;
+
+        if (videoEl.readyState >= 2) {
+          if (canvasEl.width !== videoEl.videoWidth || canvasEl.height !== videoEl.videoHeight) {
+            canvasEl.width = videoEl.videoWidth || 640;
+            canvasEl.height = videoEl.videoHeight || 480;
+          }
+
+          ctx.save();
+          if (state.mirror) {
+            ctx.translate(canvasEl.width, 0);
+            ctx.scale(-1, 1);
+          }
+          ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+          ctx.restore();
+
+          if (state.landmarker && videoEl.currentTime !== state.lastVideoTime) {
+            state.lastVideoTime = videoEl.currentTime;
+            const results = state.landmarker.detectForVideo(videoEl, performance.now());
+            const landmarks = results && results.landmarks && results.landmarks[0];
+
+            if (landmarks && landmarks.length >= 21) {
+              if (state.showPoints) {
+                drawHandPoints(landmarks, canvasEl.width, canvasEl.height, state.mirror);
+              }
+              const { letter, confidence } = classifyHand(landmarks);
+              const box = computeBoundingBox(landmarks, canvasEl.width, canvasEl.height, state.mirror);
+              drawGreenBoxAndLetter(box, letter, confidence);
+              updateReadout(letter, confidence);
+            } else {
+              updateReadout(null, 0);
+            }
+          }
+        }
+
+        state.rafId = requestAnimationFrame(renderFrame);
+      }
+
+      async function startCamera() {
+        if (state.running) return;
+        startBtn.disabled = true;
+        setStatus('Starting camera...');
+        placeholderMsgEl.textContent = 'Requesting camera permission...';
+
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('Camera API is unavailable in this browser.');
+          }
+
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          });
+
+          state.stream = stream;
+          videoEl.srcObject = stream;
+          await videoEl.play();
+
+          await ensureHandLandmarker();
+
+          state.running = true;
+          stopBtn.disabled = false;
+          placeholderEl.classList.add('hidden');
+          setStatus('Detecting live', true);
+          renderFrame();
+        } catch (err) {
+          startBtn.disabled = false;
+          setStatus('Camera unavailable');
+          placeholderMsgEl.textContent = err && err.message ? err.message : 'Unable to start camera.';
+          showToast(placeholderMsgEl.textContent);
+        }
+      }
+
+      function stopCamera() {
+        state.running = false;
+        if (state.rafId) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+        if (state.stream) {
+          state.stream.getTracks().forEach((track) => track.stop());
+          state.stream = null;
+        }
+        videoEl.srcObject = null;
+        ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+        placeholderEl.classList.remove('hidden');
+        placeholderMsgEl.innerHTML = 'Click <strong>Start Camera</strong> to detect hand landmarks and alphabet signs';
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        updateReadout(null, 0);
+        setStatus('Stopped');
+      }
+
+      const symbolCards = new Map();
+
+      function setActiveSection(section) {
+        const showingSymbols = section === 'symbols';
+        symbolsSection.classList.toggle('active', showingSymbols);
+        detectorSection.style.display = showingSymbols ? 'none' : '';
+        detectorTabBtn.classList.toggle('active', !showingSymbols);
+        viewSymbolsBtn.classList.toggle('active', showingSymbols);
+      }
+
+      function renderSymbolsGrid() {
+        const frag = document.createDocumentFragment();
+        for (const item of DETECTABLE_SYMBOLS) {
+          const card = document.createElement('div');
+          card.className = 'symbol-card';
+
+          const letterEl = document.createElement('div');
+          letterEl.className = 'symbol-letter';
+          letterEl.textContent = item.letter;
+
+          const wrap = document.createElement('div');
+          wrap.className = 'symbol-img-wrap';
+
+          const img = document.createElement('img');
+          img.src = item.img;
+          img.alt = `Sign language symbol ${item.letter}`;
+          img.referrerPolicy = 'no-referrer';
+          img.addEventListener('error', () => {
+            if (!img.dataset.retried && item.fallback && img.src !== item.fallback) {
+              img.dataset.retried = '1';
+              img.src = item.fallback;
+              return;
+            }
+            wrap.textContent = item.letter;
+            wrap.style.fontWeight = '800';
+            wrap.style.fontSize = '24px';
+            wrap.style.color = '#16a34a';
+          });
+
+          const cueEl = document.createElement('div');
+          cueEl.className = 'symbol-cue';
+          cueEl.textContent = item.cue;
+
+          wrap.appendChild(img);
+          card.appendChild(letterEl);
+          card.appendChild(wrap);
+          card.appendChild(cueEl);
+          symbolCards.set(item.letter, card);
+          frag.appendChild(card);
+        }
+        symbolsGrid.innerHTML = '';
+        symbolsGrid.appendChild(frag);
+      }
+
+      function highlightSymbolCard(letter) {
+        symbolCards.forEach((card, key) => {
+          card.classList.toggle('live-match', Boolean(letter) && key === letter);
+        });
+      }
+
+      detectorTabBtn.addEventListener('click', () => setActiveSection('detector'));
+      viewSymbolsBtn.addEventListener('click', () => setActiveSection('symbols'));
+      backToDetectorBtn.addEventListener('click', () => setActiveSection('detector'));
+
+      renderSymbolsGrid();
+
+      startBtn.addEventListener('click', startCamera);
+      stopBtn.addEventListener('click', stopCamera);
+
+      mirrorBtn.addEventListener('click', () => {
+        state.mirror = !state.mirror;
+        mirrorBtn.textContent = `Mirror: ${state.mirror ? 'On' : 'Off'}`;
+        mirrorBtn.classList.toggle('toggle-on', state.mirror);
+      });
+
+      landmarksBtn.addEventListener('click', () => {
+        state.showPoints = !state.showPoints;
+        landmarksBtn.textContent = `Points: ${state.showPoints ? 'On' : 'Off'}`;
+        landmarksBtn.classList.toggle('toggle-on', state.showPoints);
+      });
+
+      clearWordBtn.addEventListener('click', () => {
+        state.committedWord = '';
+        state.lastCommittedLetter = null;
+        wordOutput.textContent = '';
+      });
+
+    })();
+  </script>
+</body>
+</html>
