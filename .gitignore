@@ -54,3 +54,7 @@ globalAirQuality.csv
 clf-data
 emotion_recognition_data
 models
+sign_language_detection_dataset
+sign_landmark_model.keras
+sign_landmark_samples.npz
+sign_language_cnn.keras
