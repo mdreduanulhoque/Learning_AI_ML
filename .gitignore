@@ -48,6 +48,9 @@ db.sqlite3
 # PyCharm
 *.iml
 
-globalAirQuality.csv
+# Avoid big data files
 
+globalAirQuality.csv
 clf-data
+emotion_recognition_data
+models
