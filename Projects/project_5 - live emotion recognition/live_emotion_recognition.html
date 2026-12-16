@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Live Emotion Recognition</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .bar-fill {
+      transition: width 140ms ease-out;
+    }
+  </style>
+</head>
+<body class="h-dvh w-screen overflow-hidden bg-slate-50 text-slate-900 flex flex-col antialiased select-none">
+  <!-- Compact Header -->
+  <header class="shrink-0 bg-white border-b border-slate-200 px-3 py-2 sm:px-5 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="text-lg leading-none">🎭</span>
+      <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-900 truncate">Emotion Recognition</h1>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="modelStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+        <span id="modelStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+        <span id="modelStatusText">Loading…</span>
+      </span>
+      <button id="retryModelsBtn" type="button" class="hidden px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition">
+        Retry
+      </button>
+    </div>
+  </header>
+
+  <!-- Compact Alert Banner -->
+  <div id="alertBanner" class="hidden shrink-0 mx-2.5 mt-2 rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 border">
+    <div class="flex items-center gap-2 min-w-0">
+      <span id="alertIcon" class="shrink-0">⚠️</span>
+      <span id="alertTitle" class="font-semibold truncate"></span>
+    </div>
+    <button id="closeAlertBtn" type="button" class="shrink-0 text-[11px] font-medium opacity-75 hover:opacity-100 px-1.5 py-0.5 rounded">✕</button>
+  </div>
+
+  <!-- Main Single-Page Viewport -->
+  <main class="flex-1 min-h-0 w-full max-w-6xl mx-auto p-2.5 sm:p-4 flex flex-col lg:grid lg:grid-cols-12 gap-2.5 sm:gap-4 overflow-hidden">
+    <!-- Camera / Photo Stage + Controls -->
+    <section class="flex-1 min-h-0 lg:col-span-7 flex flex-col gap-2">
+      <div id="stageContainer" class="relative flex-1 min-h-0 w-full bg-slate-900 rounded-2xl overflow-hidden border border-slate-200 shadow-sm flex items-center justify-center">
+        <video id="webcamVideo" autoplay muted playsinline class="w-full h-full object-cover hidden"></video>
+        <img id="uploadedImage" alt="Uploaded preview" class="w-full h-full object-contain hidden" />
+        <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <!-- Minimal Idle State -->
+        <div id="idlePlaceholder" class="flex flex-col items-center justify-center text-slate-400">
+          <div class="w-12 h-12 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-xl mb-1.5">
+            📷
+          </div>
+          <span class="text-xs font-medium text-slate-300">Camera off</span>
+        </div>
+
+        <!-- Live HUD -->
+        <div id="hudOverlay" class="hidden absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-emerald-700 border border-emerald-200 shadow-sm">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="liveModeLabel">LIVE</span>
+          </span>
+          <span id="perfBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/90 text-slate-700 border border-slate-200 shadow-sm">
+            0 FPS · 0 ms
+          </span>
+        </div>
+      </div>
+
+      <!-- Mobile-First Compact Controls -->
+      <div class="shrink-0 bg-white border border-slate-200 rounded-2xl p-2 sm:p-2.5 shadow-sm flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5">
+            <button id="toggleWebcamBtn" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed text-white transition shadow-sm">
+              <span id="webcamBtnIcon">▶</span>
+              <span id="webcamBtnText">Start</span>
+            </button>
+
+            <label class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer transition">
+              <span>🖼️ Photo</span>
+              <input id="photoUploadInput" type="file" accept="image/*" class="hidden" />
+            </label>
+
+            <button id="snapshotBtn" type="button" disabled class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 border border-slate-200 transition">
+              <span>📸</span>
+            </button>
+
+            <button id="viewSnapshotsBtn" type="button" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+              <span id="snapshotsCountLabel">0 saved</span>
+            </button>
+          </div>
+
+          <select id="inputSizeSelect" aria-label="Detector resolution" class="bg-slate-50 border border-slate-200 text-slate-700 text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-indigo-500">
+            <option value="160">160px</option>
+            <option value="224" selected>224px</option>
+            <option value="320">320px</option>
+            <option value="416">416px</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-3.5 text-[11px] text-slate-600 px-0.5">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input id="mirrorToggle" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Mirror</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input id="boxToggle" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Box</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input id="landmarksToggle" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Landmarks</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Telemetry Panel -->
+    <section class="shrink-0 lg:col-span-5 flex flex-col gap-2 lg:min-h-0">
+      <!-- Dominant Expression -->
+      <div class="shrink-0 bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="dominantEmoji" class="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-2xl shrink-0">
+            😐
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-baseline gap-2">
+              <h2 id="dominantLabel" class="text-base sm:text-lg font-bold text-slate-900 truncate">Waiting…</h2>
+              <span id="dominantConfidence" class="text-xs sm:text-sm font-mono font-semibold text-indigo-600">—</span>
+            </div>
+          </div>
+        </div>
+        <span id="faceCountBadge" class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+          0 faces
+        </span>
+      </div>
+
+      <!-- 7 Expression Bars (2-col on mobile to prevent scrolling) -->
+      <div class="shrink-0 lg:flex-1 lg:min-h-0 bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 shadow-sm flex flex-col justify-center">
+        <div id="emotionBarsContainer" class="grid grid-cols-2 lg:grid-cols-1 gap-x-3.5 gap-y-1.5 lg:gap-y-2.5"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Snapshots Modal (keeps main page scroll-free) -->
+  <div id="snapshotsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl w-full max-w-md max-h-[80dvh] flex flex-col overflow-hidden shadow-xl">
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-900">Snapshots</h2>
+        <div class="flex items-center gap-3">
+          <button id="clearSnapshotsBtn" type="button" class="text-xs text-rose-600 hover:text-rose-700 font-medium">Clear</button>
+          <button id="closeSnapshotsBtn" type="button" class="text-xs text-slate-500 hover:text-slate-800 font-medium px-1.5 py-0.5">✕</button>
+        </div>
+      </div>
+      <div id="snapshotsGrid" class="p-3 grid grid-cols-2 gap-2.5 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
+
+      const EMOTIONS = [
+        { key: 'happy', label: 'Happy', emoji: '😊', color: 'bg-emerald-500', hex: '#10b981' },
+        { key: 'neutral', label: 'Neutral', emoji: '😐', color: 'bg-slate-400', hex: '#64748b' },
+        { key: 'surprised', label: 'Surprised', emoji: '😮', color: 'bg-amber-400', hex: '#f59e0b' },
+        { key: 'sad', label: 'Sad', emoji: '😢', color: 'bg-sky-500', hex: '#0ea5e9' },
+        { key: 'angry', label: 'Angry', emoji: '😠', color: 'bg-rose-500', hex: '#f43f5e' },
+        { key: 'fearful', label: 'Fearful', emoji: '😨', color: 'bg-violet-500', hex: '#8b5cf6' },
+        { key: 'disgusted', label: 'Disgusted', emoji: '🤢', color: 'bg-lime-500', hex: '#84cc16' }
+      ];
+
+      const els = {
+        modelStatusBadge: document.getElementById('modelStatusBadge'),
+        modelStatusDot: document.getElementById('modelStatusDot'),
+        modelStatusText: document.getElementById('modelStatusText'),
+        retryModelsBtn: document.getElementById('retryModelsBtn'),
+        alertBanner: document.getElementById('alertBanner'),
+        alertIcon: document.getElementById('alertIcon'),
+        alertTitle: document.getElementById('alertTitle'),
+        closeAlertBtn: document.getElementById('closeAlertBtn'),
+        webcamVideo: document.getElementById('webcamVideo'),
+        uploadedImage: document.getElementById('uploadedImage'),
+        overlayCanvas: document.getElementById('overlayCanvas'),
+        idlePlaceholder: document.getElementById('idlePlaceholder'),
+        hudOverlay: document.getElementById('hudOverlay'),
+        liveModeLabel: document.getElementById('liveModeLabel'),
+        perfBadge: document.getElementById('perfBadge'),
+        toggleWebcamBtn: document.getElementById('toggleWebcamBtn'),
+        webcamBtnIcon: document.getElementById('webcamBtnIcon'),
+        webcamBtnText: document.getElementById('webcamBtnText'),
+        photoUploadInput: document.getElementById('photoUploadInput'),
+        snapshotBtn: document.getElementById('snapshotBtn'),
+        viewSnapshotsBtn: document.getElementById('viewSnapshotsBtn'),
+        snapshotsCountLabel: document.getElementById('snapshotsCountLabel'),
+        snapshotsModal: document.getElementById('snapshotsModal'),
+        closeSnapshotsBtn: document.getElementById('closeSnapshotsBtn'),
+        snapshotsGrid: document.getElementById('snapshotsGrid'),
+        clearSnapshotsBtn: document.getElementById('clearSnapshotsBtn'),
+        inputSizeSelect: document.getElementById('inputSizeSelect'),
+        mirrorToggle: document.getElementById('mirrorToggle'),
+        boxToggle: document.getElementById('boxToggle'),
+        landmarksToggle: document.getElementById('landmarksToggle'),
+        faceCountBadge: document.getElementById('faceCountBadge'),
+        dominantEmoji: document.getElementById('dominantEmoji'),
+        dominantLabel: document.getElementById('dominantLabel'),
+        dominantConfidence: document.getElementById('dominantConfidence'),
+        emotionBarsContainer: document.getElementById('emotionBarsContainer')
+      };
+
+      const state = {
+        modelsLoaded: false,
+        isWebcamActive: false,
+        mode: 'idle',
+        stream: null,
+        rafId: null,
+        isDetecting: false,
+        lastFrameTime: 0,
+        fpsSmooth: 0,
+        snapshots: []
+      };
+
+      function buildEmotionBars() {
+        els.emotionBarsContainer.innerHTML = EMOTIONS.map(em => `
+          <div class="space-y-0.5">
+            <div class="flex items-center justify-between text-[11px] sm:text-xs">
+              <span class="flex items-center gap-1 font-medium text-slate-700 truncate">
+                <span>${em.emoji}</span>
+                <span>${em.label}</span>
+              </span>
+              <span id="pct-${em.key}" class="font-mono text-slate-500">0%</span>
+            </div>
+            <div class="w-full h-1.5 sm:h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div id="bar-${em.key}" class="bar-fill h-full rounded-full ${em.color}" style="width: 0%"></div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function showAlert(type, title) {
+        const isError = type === 'error';
+        els.alertBanner.className = `shrink-0 mx-2.5 mt-2 rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 border ${
+          isError
+            ? 'bg-rose-50 border-rose-200 text-rose-700'
+            : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+        }`;
+        els.alertIcon.textContent = isError ? '⚠️' : 'ℹ️';
+        els.alertTitle.textContent = title;
+        els.alertBanner.classList.remove('hidden');
+      }
+
+      function hideAlert() {
+        els.alertBanner.classList.add('hidden');
+      }
+
+      function setModelStatus(status, text) {
+        if (status === 'loading') {
+          els.modelStatusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200';
+          els.modelStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse';
+          els.retryModelsBtn.classList.add('hidden');
+        } else if (status === 'ready') {
+          els.modelStatusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+          els.modelStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+          els.retryModelsBtn.classList.add('hidden');
+        } else {
+          els.modelStatusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200';
+          els.modelStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+          els.retryModelsBtn.classList.remove('hidden');
+        }
+        els.modelStatusText.textContent = text;
+      }
+
+      async function loadModels() {
+        if (typeof faceapi === 'undefined') {
+          setModelStatus('error', 'Load failed');
+          showAlert('error', 'Could not load face-api library');
+          return;
+        }
+        setModelStatus('loading', 'Loading…');
+        hideAlert();
+        try {
+          await Promise.all([
+            faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+            faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+            faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL)
+          ]);
+          state.modelsLoaded = true;
+          setModelStatus('ready', 'Ready');
+          els.toggleWebcamBtn.disabled = false;
+        } catch (err) {
+          state.modelsLoaded = false;
+          setModelStatus('error', 'Load failed');
+          showAlert('error', err && err.message ? err.message : 'Failed to load models');
+        }
+      }
+
+      function applyMirrorClass() {
+        const mirrored = state.mode === 'webcam' && els.mirrorToggle.checked;
+        els.webcamVideo.style.transform = mirrored ? 'scaleX(-1)' : '';
+      }
+
+      function getDetectorOptions() {
+        const inputSize = parseInt(els.inputSizeSelect.value, 10) || 224;
+        return new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.45 });
+      }
+
+      function resetTelemetry() {
+        els.faceCountBadge.textContent = '0 faces';
+        els.dominantEmoji.textContent = '😐';
+        els.dominantLabel.textContent = state.mode === 'idle' ? 'Waiting…' : 'No face';
+        els.dominantConfidence.textContent = '—';
+        EMOTIONS.forEach(em => {
+          document.getElementById(`pct-${em.key}`).textContent = '0%';
+          document.getElementById(`bar-${em.key}`).style.width = '0%';
+        });
+      }
+
+      function updateTelemetry(detections) {
+        const count = detections.length;
+        els.faceCountBadge.textContent = count === 1 ? '1 face' : `${count} faces`;
+
+        if (count === 0) {
+          resetTelemetry();
+          return;
+        }
+
+        const primary = detections.reduce((best, cur) => {
+          const areaCur = cur.detection.box.width * cur.detection.box.height;
+          const areaBest = best.detection.box.width * best.detection.box.height;
+          return areaCur > areaBest ? cur : best;
+        }, detections[0]);
+
+        const expressions = primary.expressions;
+        let topEmotion = EMOTIONS[1];
+        let topScore = -1;
+
+        EMOTIONS.forEach(em => {
+          const score = typeof expressions[em.key] === 'number' ? expressions[em.key] : 0;
+          const pct = Math.round(score * 100);
+          document.getElementById(`pct-${em.key}`).textContent = `${pct}%`;
+          document.getElementById(`bar-${em.key}`).style.width = `${pct}%`;
+          if (score > topScore) {
+            topScore = score;
+            topEmotion = em;
+          }
+        });
+
+        const topPct = Math.round(Math.max(0, topScore) * 100);
+        els.dominantEmoji.textContent = topEmotion.emoji;
+        els.dominantLabel.textContent = topEmotion.label;
+        els.dominantConfidence.textContent = `${topPct}%`;
+      }
+
+      function drawDetections(detections, sourceWidth, sourceHeight, mirrorX) {
+        const canvas = els.overlayCanvas;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0 || sourceWidth === 0 || sourceHeight === 0) return;
+
+        if (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height)) {
+          canvas.width = Math.round(rect.width);
+          canvas.height = Math.round(rect.height);
+        }
+
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const isCover = state.mode === 'webcam';
+        const scale = isCover
+          ? Math.max(canvas.width / sourceWidth, canvas.height / sourceHeight)
+          : Math.min(canvas.width / sourceWidth, canvas.height / sourceHeight);
+
+        const drawnW = sourceWidth * scale;
+        const drawnH = sourceHeight * scale;
+        const offsetX = (canvas.width - drawnW) / 2;
+        const offsetY = (canvas.height - drawnH) / 2;
+
+        const mapX = (x) => mirrorX ? canvas.width - (offsetX + x * scale) : (offsetX + x * scale);
+        const mapY = (y) => offsetY + y * scale;
+
+        const showBox = els.boxToggle.checked;
+        const showLandmarks = els.landmarksToggle.checked;
+
+        detections.forEach(det => {
+          const box = det.detection.box;
+          const x1 = mapX(box.x);
+          const x2 = mapX(box.x + box.width);
+          const bx = Math.min(x1, x2);
+          const bw = Math.abs(x2 - x1);
+          const by = mapY(box.y);
+          const bh = box.height * scale;
+
+          let topEm = EMOTIONS[1];
+          let topScore = -1;
+          EMOTIONS.forEach(em => {
+            const s = det.expressions[em.key] || 0;
+            if (s > topScore) {
+              topScore = s;
+              topEm = em;
+            }
+          });
+
+          if (showBox) {
+            ctx.strokeStyle = topEm.hex;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 8);
+            ctx.stroke();
+
+            const label = `${topEm.emoji} ${topEm.label} ${Math.round(topScore * 100)}%`;
+            ctx.font = '600 12px Inter, system-ui, sans-serif';
+            const textW = ctx.measureText(label).width;
+            const pillW = textW + 14;
+            const pillH = 22;
+            const pillY = Math.max(4, by - pillH - 5);
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.beginPath();
+            ctx.roundRect(bx, pillY, pillW, pillH, 6);
+            ctx.fill();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillText(label, bx + 7, pillY + 15);
+          }
+
+          if (showLandmarks && det.landmarks) {
+            const pts = det.landmarks.positions;
+            ctx.fillStyle = 'rgba(99, 102, 241, 0.9)';
+            for (let i = 0; i < pts.length; i++) {
+              const px = mapX(pts[i].x);
+              const py = mapY(pts[i].y);
+              ctx.beginPath();
+              ctx.arc(px, py, 1.6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        });
+      }
+
+      async function detectLoop() {
+        if (!state.isWebcamActive) return;
+
+        const video = els.webcamVideo;
+        if (!state.isDetecting && video.readyState >= 2 && video.videoWidth > 0) {
+          state.isDetecting = true;
+          const t0 = performance.now();
+          try {
+            const detections = await faceapi
+              .detectAllFaces(video, getDetectorOptions())
+              .withFaceLandmarks(true)
+              .withFaceExpressions();
+
+            const dt = performance.now() - t0;
+            const now = performance.now();
+            if (state.lastFrameTime > 0) {
+              const instFps = 1000 / Math.max(1, now - state.lastFrameTime);
+              state.fpsSmooth = state.fpsSmooth ? state.fpsSmooth * 0.8 + instFps * 0.2 : instFps;
+            }
+            state.lastFrameTime = now;
+            els.perfBadge.textContent = `${Math.round(state.fpsSmooth || 0)} FPS · ${Math.round(dt)} ms`;
+
+            if (state.isWebcamActive) {
+              drawDetections(detections, video.videoWidth, video.videoHeight, els.mirrorToggle.checked);
+              updateTelemetry(detections);
+            }
+          } catch (_) {
+            // Skip transient frame errors
+          } finally {
+            state.isDetecting = false;
+          }
+        }
+        state.rafId = requestAnimationFrame(detectLoop);
+      }
+
+      async function startWebcam() {
+        if (!state.modelsLoaded) return;
+        hideAlert();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showAlert('error', 'Webcam API unavailable');
+          return;
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
+          state.stream = stream;
+          state.isWebcamActive = true;
+          state.mode = 'webcam';
+          state.lastFrameTime = 0;
+          state.fpsSmooth = 0;
+
+          els.uploadedImage.classList.add('hidden');
+          els.idlePlaceholder.classList.add('hidden');
+          els.webcamVideo.classList.remove('hidden');
+          els.hudOverlay.classList.remove('hidden');
+          els.liveModeLabel.textContent = 'LIVE';
+          els.snapshotBtn.disabled = false;
+
+          els.webcamVideo.srcObject = stream;
+          await els.webcamVideo.play();
+          applyMirrorClass();
+
+          els.webcamBtnIcon.textContent = '■';
+          els.webcamBtnText.textContent = 'Stop';
+          els.toggleWebcamBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-rose-600 hover:bg-rose-500 text-white transition shadow-sm';
+
+          if (state.rafId) cancelAnimationFrame(state.rafId);
+          state.rafId = requestAnimationFrame(detectLoop);
+        } catch (err) {
+          stopWebcam();
+          showAlert('error', err && err.message ? err.message : 'Camera access blocked');
+        }
+      }
+
+      function stopWebcam() {
+        state.isWebcamActive = false;
+        if (state.rafId) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+        if (state.stream) {
+          state.stream.getTracks().forEach(track => track.stop());
+          state.stream = null;
+        }
+        els.webcamVideo.srcObject = null;
+        els.webcamVideo.classList.add('hidden');
+
+        if (state.mode === 'webcam') {
+          state.mode = 'idle';
+          els.idlePlaceholder.classList.remove('hidden');
+          els.hudOverlay.classList.add('hidden');
+          els.snapshotBtn.disabled = true;
+          const ctx = els.overlayCanvas.getContext('2d');
+          ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+          resetTelemetry();
+        }
+
+        els.webcamBtnIcon.textContent = '▶';
+        els.webcamBtnText.textContent = 'Start';
+        els.toggleWebcamBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed text-white transition shadow-sm';
+      }
+
+      async function analyzeUploadedImage(file) {
+        if (!state.modelsLoaded) {
+          showAlert('info', 'Models still loading');
+          return;
+        }
+        if (!file) return;
+        stopWebcam();
+        hideAlert();
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          els.uploadedImage.onload = async () => {
+            state.mode = 'image';
+            els.idlePlaceholder.classList.add('hidden');
+            els.uploadedImage.classList.remove('hidden');
+            els.hudOverlay.classList.remove('hidden');
+            els.liveModeLabel.textContent = 'PHOTO';
+            els.snapshotBtn.disabled = false;
+
+            const t0 = performance.now();
+            try {
+              const detections = await faceapi
+                .detectAllFaces(els.uploadedImage, getDetectorOptions())
+                .withFaceLandmarks(true)
+                .withFaceExpressions();
+              const dt = performance.now() - t0;
+              els.perfBadge.textContent = `${Math.round(dt)} ms`;
+              drawDetections(detections, els.uploadedImage.naturalWidth, els.uploadedImage.naturalHeight, false);
+              updateTelemetry(detections);
+            } catch (err) {
+              showAlert('error', err && err.message ? err.message : 'Image analysis failed');
+            }
+          };
+          els.uploadedImage.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function captureSnapshot() {
+        if (state.mode === 'idle') return;
+        const tempCanvas = document.createElement('canvas');
+        const overlay = els.overlayCanvas;
+        tempCanvas.width = overlay.width || 640;
+        tempCanvas.height = overlay.height || 360;
+        const ctx = tempCanvas.getContext('2d');
+
+        if (state.mode === 'webcam' && els.webcamVideo.videoWidth > 0) {
+          const vw = els.webcamVideo.videoWidth;
+          const vh = els.webcamVideo.videoHeight;
+          const scale = Math.max(tempCanvas.width / vw, tempCanvas.height / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          const ox = (tempCanvas.width - dw) / 2;
+          const oy = (tempCanvas.height - dh) / 2;
+
+          ctx.save();
+          if (els.mirrorToggle.checked) {
+            ctx.translate(tempCanvas.width, 0);
+            ctx.scale(-1, 1);
+          }
+          ctx.drawImage(els.webcamVideo, ox, oy, dw, dh);
+          ctx.restore();
+        } else if (state.mode === 'image' && els.uploadedImage.naturalWidth > 0) {
+          const iw = els.uploadedImage.naturalWidth;
+          const ih = els.uploadedImage.naturalHeight;
+          const scale = Math.min(tempCanvas.width / iw, tempCanvas.height / ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          const ox = (tempCanvas.width - dw) / 2;
+          const oy = (tempCanvas.height - dh) / 2;
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+          ctx.drawImage(els.uploadedImage, ox, oy, dw, dh);
+        }
+
+        ctx.drawImage(overlay, 0, 0);
+        const dataUrl = tempCanvas.toDataURL('image/png');
+        state.snapshots.unshift({
+          url: dataUrl,
+          label: `${els.dominantEmoji.textContent} ${els.dominantLabel.textContent}`
+        });
+        if (state.snapshots.length > 8) state.snapshots.pop();
+        renderSnapshots();
+      }
+
+      function renderSnapshots() {
+        if (state.snapshots.length === 0) {
+          els.viewSnapshotsBtn.classList.add('hidden');
+          els.snapshotsModal.classList.add('hidden');
+          return;
+        }
+        els.viewSnapshotsBtn.classList.remove('hidden');
+        els.snapshotsCountLabel.textContent = `${state.snapshots.length} saved`;
+        els.snapshotsGrid.innerHTML = state.snapshots.map((snap, idx) => `
+          <a href="${snap.url}" download="emotion-snapshot-${idx + 1}.png" class="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 block">
+            <img src="${snap.url}" alt="Snapshot ${idx + 1}" class="w-full aspect-video object-cover" />
+            <div class="px-2 py-1 text-[11px] font-medium text-slate-700 truncate bg-white">
+              ${snap.label}
+            </div>
+          </a>
+        `).join('');
+      }
+
+      els.toggleWebcamBtn.addEventListener('click', () => {
+        if (state.isWebcamActive) stopWebcam();
+        else startWebcam();
+      });
+
+      els.retryModelsBtn.addEventListener('click', loadModels);
+      els.closeAlertBtn.addEventListener('click', hideAlert);
+      els.mirrorToggle.addEventListener('change', applyMirrorClass);
+
+      els.photoUploadInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) analyzeUploadedImage(file);
+        e.target.value = '';
+      });
+
+      els.snapshotBtn.addEventListener('click', captureSnapshot);
+      els.viewSnapshotsBtn.addEventListener('click', () => els.snapshotsModal.classList.remove('hidden'));
+      els.closeSnapshotsBtn.addEventListener('click', () => els.snapshotsModal.classList.add('hidden'));
+      els.clearSnapshotsBtn.addEventListener('click', () => {
+        state.snapshots = [];
+        renderSnapshots();
+      });
+
+      [els.inputSizeSelect, els.boxToggle, els.landmarksToggle].forEach(el => {
+        el.addEventListener('change', async () => {
+          if (state.mode === 'image' && state.modelsLoaded && els.uploadedImage.naturalWidth > 0) {
+            const detections = await faceapi
+              .detectAllFaces(els.uploadedImage, getDetectorOptions())
+              .withFaceLandmarks(true)
+              .withFaceExpressions();
+            drawDetections(detections, els.uploadedImage.naturalWidth, els.uploadedImage.naturalHeight, false);
+            updateTelemetry(detections);
+          }
+        });
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.mode === 'image' && state.modelsLoaded && els.uploadedImage.naturalWidth > 0) {
+          els.inputSizeSelect.dispatchEvent(new Event('change'));
+        }
+      });
+
+      buildEmotionBars();
+      resetTelemetry();
+      loadModels();
+    })();
+  </script>
+</body>
+</html>
