@@ -58,3 +58,6 @@ sign_language_detection_dataset
 sign_landmark_model.keras
 sign_landmark_samples.npz
 sign_language_cnn.keras
+
+project_7 - digit_recognizer/data
+project_7 - digit_recognizer\data
